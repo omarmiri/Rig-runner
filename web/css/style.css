@@ -163,3 +163,5 @@ body.battling .hud .keys { visibility: hidden; }
 body.menu .touch, body.using-pad .touch { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .card { backdrop-filter: none; } }
 .card .btn.reward { background: transparent; color: var(--neon); border: 1px solid var(--neon); }
+/* drawn arrows on the touch pads (the ◀ ▶ characters render as emoji on some phones) */
+.touch button .ico { width: 46%; height: 46%; display: block; margin: auto; fill: currentColor; pointer-events: none; }
