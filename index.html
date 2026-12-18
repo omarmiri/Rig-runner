@@ -1712,9 +1712,13 @@ addEventListener("mouseup", () => { if (touchHeld.size) releaseTouch(); });
 for (const ev of ["gesturestart", "gesturechange", "gestureend", "dblclick"]) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
 
 // ---------- gamepad (standard mapping: Xbox, PlayStation, Switch Pro and most others) ----------
-// Platforming: D-pad or left stick runs (down drops through girders), A jumps, Start pauses.
+// Platforming: D-pad or left stick runs (down drops through girders), A jumps, Start pauses,
+// Select (View / Share / −) restarts the level.
 // Dance-offs: D-pad or stick are the four moves, A (or X/Y) is Flare.
 // Menus: D-pad moves between buttons, A chooses, B goes back, Start pauses and resumes.
+// "A" means the bottom face button, wherever the maker puts its letters: Cross on PlayStation, B on Switch.
+// Pads the browser can't map to the standard layout (many generic USB pads) still work: their
+// D-pad usually arrives as a hat-switch axis, decoded below.
 const padPrev = {};
 let padActive = false;
 let padTime = 0;   // performance-clock ms of the newest pad report (for dance timing)
@@ -1724,13 +1728,31 @@ function padState() {
   const st = { up: false, down: false, left: false, right: false, a: false, b: false, x: false, start: false, back: false };
   for (const gp of pads) {
     const btn = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
-    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
-    st.left = st.left || btn(14) || ax < -0.5; st.right = st.right || btn(15) || ax > 0.5;
-    st.up = st.up || btn(12) || ay < -0.5; st.down = st.down || btn(13) || ay > 0.5;
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, hat = gp.mapping === "standard" ? null : hatDir(gp);
+    st.left = st.left || btn(14) || ax < -0.5 || !!(hat && hat.x < 0); st.right = st.right || btn(15) || ax > 0.5 || !!(hat && hat.x > 0);
+    st.up = st.up || btn(12) || ay < -0.5 || !!(hat && hat.y < 0); st.down = st.down || btn(13) || ay > 0.5 || !!(hat && hat.y > 0);
     st.a = st.a || btn(0); st.b = st.b || btn(1); st.x = st.x || btn(2) || btn(3);
     st.start = st.start || btn(9); st.back = st.back || btn(8);
   }
   return { st, any: pads.length > 0 };
+}
+// A non-standard pad's D-pad: a hat-switch axis (one axis, eight directions in steps of 2/7 from
+// -1 = up, clockwise; resting well outside -1..1), or a pair of axes 6/7 as -1/0/1.
+const HAT_DIRS = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
+function hatDir(gp) {
+  const a = gp.axes;
+  if (a.length > 9 && a[9] >= -1.05 && a[9] <= 1.05) { const [x, y] = HAT_DIRS[Math.round((a[9] + 1) * 3.5) % 8]; return { x, y }; }
+  if (a.length >= 8 && (Math.abs(a[6]) > 0.5 || Math.abs(a[7]) > 0.5) && a.slice(6, 8).every(v => Math.abs(Math.abs(v) - Math.round(Math.abs(v))) < 0.1))
+    return { x: Math.sign(Math.round(a[6])), y: Math.sign(Math.round(a[7])) };
+  return null;
+}
+// What the buttons are called on the pad in hand, for the hints.
+function padLabels(id) {
+  id = (id || "").toLowerCase();
+  if (/xbox|045e|xinput/.test(id)) return { jump: "A", start: "Menu", select: "View" };
+  if (/054c|dualshock|dualsense|playstation|ps[345]|wireless controller/.test(id)) return { jump: "✕", start: "Options", select: "Create" };
+  if (/057e|nintendo|pro controller|joy-?con|switch/.test(id)) return { jump: "B", start: "+", select: "−" };
+  return { jump: "A", start: "Start", select: "View" };
 }
 function pollGamepad() {
   const { st, any } = padState();
@@ -1739,6 +1761,7 @@ function pollGamepad() {
   if (Object.keys(st).some(pressed)) { padActive = true; document.body.classList.add("using-pad"); audio.unlock(); }
   if (state.mode === "play" && !state.paused) {
     if (pressed("start")) pauseGame();
+    else if (pressed("back") && !battle) restartLevel();
     else if (battle && battle.started) {
       for (const [k, mv] of [["up", "up"], ["down", "down"], ["left", "left"], ["right", "right"], ["a", "act"], ["x", "act"]]) if (pressed(k)) battleInput(mv, inputTime({ timeStamp: padTime }));
     } else {
@@ -1747,6 +1770,7 @@ function pollGamepad() {
     }
   } else menuNav(pressed);
   Object.assign(padPrev, st);
+  if (window.__bbPadRead) window.__bbPadRead();   // Android app: quick taps are held for us until read
 }
 // menu navigation by controller
 function menuRoot() {
@@ -1789,7 +1813,9 @@ addEventListener("pointerdown", () => { document.querySelectorAll(".pad-focus").
 addEventListener("touchstart", () => document.body.classList.remove("using-pad"), { passive: true });
 addEventListener("gamepadconnected", e => {
   padActive = true;
-  banner = { text: "Controller connected", sub: "D-pad / stick to move · A to jump · Start to pause", until: state.time + 2.5 };
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  const L = padLabels((e.gamepad || pads[0] || {}).id);
+  banner = { text: "Controller connected", sub: `D-pad / stick to move · ${L.jump} to jump · ${L.start} to pause · ${L.select} to restart`, until: state.time + 3 };
 });
 function padRumble(ms, strength) {
   if (!padActive || !navigator.getGamepads) return;

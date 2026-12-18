@@ -36,7 +36,7 @@ import androidx.webkit.WebViewAssetLoader
  *    from the home screen, with "press back again";
  *  - leaving the app pauses the run and silences the music;
  *  - controllers are read here and handed to the page as a standard Gamepad API pad
- *    (the WebView does not pass them through itself);
+ *    (the WebView does not pass them through itself), with rumble back to the controller;
  *  - a crashed or killed WebView renderer is replaced instead of taking the app down;
  *  - ads (AdManager): an interstitial every few levels and an opt-in "easier boss" reward, off for now.
  */
@@ -115,6 +115,8 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(adManager.bridge, "BoltBeatAds")
         // window.BoltBeatAudio: which output is playing, so dance-off timing is kept per output.
         webView.addJavascriptInterface(AudioRouteBridge(this), "BoltBeatAudio")
+        // window.BoltBeatPad: controller rumble, behind the shim pad's vibrationActuator.
+        webView.addJavascriptInterface(PadRumbleBridge(), "BoltBeatPad")
         root.addView(webView)
         webView.loadUrl(GAME_URL)
         webView.requestFocus()
@@ -250,8 +252,12 @@ class MainActivity : AppCompatActivity() {
             val i = padButtonIndex(event.keyCode)
             if (i >= 0) {
                 if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
-                    padButtons[i] = if (event.action == KeyEvent.ACTION_DOWN) 1f else 0f
-                    markPad(event.device)
+                    val down = event.action == KeyEvent.ACTION_DOWN
+                    padButtons[i] = if (down) 1f else 0f
+                    // A press goes to the page at once, so a tap shorter than a frame isn't lost
+                    // to the release that follows it; releases and sticks wait for the frame.
+                    if (down && event.repeatCount == 0) { padName = event.device?.name ?: "Gamepad"; padDirty = true; pushPad(fromFrame = false) }
+                    else markPad(event.device)
                 }
                 return true
             }
@@ -298,9 +304,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     // At most once per frame, and only when something changed: a stick streams hundreds of events a second.
-    private fun pushPad() {
-        padPushPosted = false
-        if (!padDirty) return
+    private fun pushPad(fromFrame: Boolean = true) {
+        if (fromFrame) padPushPosted = false
+        if (!padDirty || !::webView.isInitialized) return
         padDirty = false
         val name = padName.replace("\\", "").replace("'", "")
         webView.evaluateJavascript(
@@ -331,18 +337,33 @@ class MainActivity : AppCompatActivity() {
               window.__bbPadShim = true;
               var pad = null;
               var orig = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : function(){ return []; };
+              // A press is latched until the game loop has read it (pollGamepad calls __bbPadRead),
+              // so a tap released before the game's next frame still counts. Other readers
+              // (the connect banner, rumble) don't use it up.
+              var latch = [];
+              window.__bbPadRead = function() { latch = []; };
               window.__bbPad = function(id, b, a) {
-                if (id === null) { pad = null; return; }
+                if (id === null) { pad = null; latch = []; return; }
+                for (var i = 0; i < b.length; i++) if (b[i] > 0.5) latch[i] = true;
                 var first = !pad;
                 pad = { id: id, index: 0, connected: true, mapping: 'standard',
                   timestamp: performance.now(), axes: a,
-                  buttons: b.map(function(v){ return { pressed: v > 0.5, touched: v > 0, value: v }; }) };
+                  buttons: b.map(function(v){ return { pressed: v > 0.5, touched: v > 0, value: v }; }),
+                  vibrationActuator: { type: 'dual-rumble', playEffect: function(t, p) {
+                    p = p || {};
+                    try { window.BoltBeatPad && BoltBeatPad.rumble(p.duration || 100, Math.max(p.strongMagnitude || 0, p.weakMagnitude || 0)); } catch (e) {}
+                    return Promise.resolve('complete'); } } };
                 if (first) { try { window.dispatchEvent(new Event('gamepadconnected')); } catch (e) {} }
               };
               navigator.getGamepads = function() {
                 var n = orig() || [];
                 if (!pad) return n;
-                var out = [pad];
+                var seen = pad.buttons.map(function(btn, i) {
+                  var v = latch[i] ? 1 : btn.value;
+                  return { pressed: v > 0.5, touched: v > 0, value: v };
+                });
+                var out = [{ id: pad.id, index: 0, connected: true, mapping: 'standard', timestamp: pad.timestamp,
+                  axes: pad.axes, buttons: seen, vibrationActuator: pad.vibrationActuator }];
                 for (var i = 0; i < n.length; i++) if (n[i]) out.push(n[i]);
                 return out;
               };
