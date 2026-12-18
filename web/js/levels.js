@@ -14,12 +14,36 @@ const spikes = (c0, c1, r) => { for (let c = c0; c <= c1; c++) set(c, r, "^"); }
 const bolt = (c, r) => bolts.push({ x: c * T + T / 2, y: r * T + T / 2, got: false });
 const checkpoint = (c, r) => checkpoints.push({ c, r, x: c * T + T / 2, y: (r + 1) * T, on: false });
 
+// Each theme also has a platform kit, matched to its video sky: cap = lit top edge, lip = the band
+// under it, face/body = top and inner blocks, panel = inset plates, rivet, edge = a thin glow line
+// under the cap in the scene's light colour, spike/tip, post = checkpoint and dock frames, pad = the
+// strip under the touch pads. Girders stay orange everywhere: "drop through orange girders" is a rule.
 const THEMES = [
-  { sky: ["#0b1520", "#17293a", "#24384a"], far: "#132332", glow: [242, 162, 58], laser: ["#5ee7ff", "#ff5ec8"] },
-  { sky: ["#170d10", "#2c1719", "#43231d"], far: "#241519", glow: [255, 110, 60], laser: ["#ffb03a", "#ff5ec8"] },
-  { sky: ["#0a0a1e", "#191640", "#2a1f58"], far: "#17163a", glow: [94, 231, 255], laser: ["#5ee7ff", "#c6ff5e"] },
-  { sky: ["#07130f", "#11281d", "#1c3a2a"], far: "#0f2419", glow: [150, 255, 120], laser: ["#c6ff5e", "#5ee7ff"] },
-  { sky: ["#13060e", "#290d20", "#3c132e"], far: "#210a1b", glow: [255, 70, 120], laser: ["#ff5ec8", "#ff3a4a"] },
+  { sky: ["#0b1520", "#17293a", "#24384a"], far: "#132332", glow: [242, 162, 58], laser: ["#5ee7ff", "#ff5ec8"],
+    // steel night: blue-grey steel in haze, amber work lights
+    kit: { cap: "#bcc8d2", lip: "#71879a", face: "#46596c", body: "#273848", panel: "#2f4255", rivet: "#1b2836",
+      edge: "rgba(242,162,58,0.55)", spike: "#8494a2", tip: "#d4dde4", post: "#52667a", pad: "#1d2935",
+      girder: "#f2a23a", girderDark: "#b46d1c" } },
+  { sky: ["#170d10", "#2c1719", "#43231d"], far: "#241519", glow: [255, 110, 60], laser: ["#ffb03a", "#ff5ec8"],
+    // furnace: scorched iron, edges hot from the glow
+    kit: { cap: "#e0a27c", lip: "#7e4b37", face: "#4b3330", body: "#2a1b1a", panel: "#37241f", rivet: "#170d0c",
+      edge: "rgba(255,120,40,0.7)", spike: "#9a7b6c", tip: "#f2d2bc", post: "#5f4239", pad: "#1b100f",
+      girder: "#ff9a3c", girderDark: "#a54e18" } },
+  { sky: ["#0a0a1e", "#191640", "#2a1f58"], far: "#17163a", glow: [94, 231, 255], laser: ["#5ee7ff", "#c6ff5e"],
+    // midnight: indigo steel under starlight, cyan signal light
+    kit: { cap: "#c2caf0", lip: "#6a74ad", face: "#3c4470", body: "#21264a", panel: "#2a3058", rivet: "#141731",
+      edge: "rgba(94,231,255,0.6)", spike: "#868db8", tip: "#e0e5ff", post: "#4d5588", pad: "#171a33",
+      girder: "#f2a23a", girderDark: "#b0661c" } },
+  { sky: ["#07130f", "#11281d", "#1c3a2a"], far: "#0f2419", glow: [150, 255, 120], laser: ["#c6ff5e", "#5ee7ff"],
+    // toxic: damp green-grey steel, lime glow
+    kit: { cap: "#c2dcc6", lip: "#6c9276", face: "#3a5145", body: "#203129", panel: "#293e32", rivet: "#13201a",
+      edge: "rgba(150,255,120,0.55)", spike: "#859f8d", tip: "#def0e2", post: "#4b6955", pad: "#16221b",
+      girder: "#f2a23a", girderDark: "#b46d1c" } },
+  { sky: ["#13060e", "#290d20", "#3c132e"], far: "#210a1b", glow: [255, 70, 120], laser: ["#ff5ec8", "#ff3a4a"],
+    // red alert: dark plum plating, hot-pink warning light
+    kit: { cap: "#e4c2d6", lip: "#8b5877", face: "#4f2f45", body: "#2b1727", panel: "#391f33", rivet: "#1b0e18",
+      edge: "rgba(255,70,120,0.6)", spike: "#9e8296", tip: "#f4deea", post: "#633f59", pad: "#1f0e1b",
+      girder: "#f2a23a", girderDark: "#b0601c" } },
 ];
 
 
@@ -89,6 +113,7 @@ const DANCE_LEVELS = [
   },
   {
     name: "Signal tower", bpm: 96, theme: 2, cols: 111, rivalCol: 99, goalCol: 106,
+    bgVideo: "assets/bg/midnight.mp4", bgHorizon: 0.88,
     rounds: [{ beats: 4, n: 4 }, { beats: 8, n: 6 }, { beats: 8, n: 7, eighths: true }],
     build() {
       ground(0, 10, 10); bolt(5, 8);

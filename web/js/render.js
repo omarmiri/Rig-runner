@@ -32,9 +32,10 @@ const farBlocks = (() => { const r = rand(7), out = []; let x = -200; while (x <
 // ---------- video sky: a looping clip (made with tools/visko) in place of the gradient and far city ----------
 // A level opts in with `bgVideo: "assets/bg/<name>.mp4"`. Until the clip can draw (or if it fails),
 // the drawn sky is used, so the game never waits on it.
-const BG_HORIZON = 0.71;   // where the clip's skyline sits, as a fraction of its height
-const bgVid = { el: null, src: null };
-function setBgVideo(src) {
+const BG_HORIZON = 0.71;   // default: where a clip's skyline sits, as a fraction of its height (a level can set bgHorizon)
+const bgVid = { el: null, src: null, horizon: BG_HORIZON };
+function setBgVideo(src, horizon) {
+  bgVid.horizon = horizon || BG_HORIZON;
   if ((src || null) === bgVid.src) return;
   bgVid.src = src || null;
   if (!src) { if (bgVid.el) { bgVid.el.pause(); bgVid.el.removeAttribute("src"); bgVid.el.load(); } return; }
@@ -58,9 +59,10 @@ function drawVideoSky() {
   // the clip's skyline sits just above the floor (row 10) and its top reaches the top of the view;
   // it is wide enough to cover the view, centred, so portrait shows the middle of the scene
   const horizon = 10 * T - 6;
-  let h = (horizon - camY) / BG_HORIZON, w = h * v.videoWidth / v.videoHeight;
+  const hz = bgVid.horizon;
+  let h = (horizon - camY) / hz, w = h * v.videoWidth / v.videoHeight;
   if (w < viewW) { w = viewW; h = w * v.videoHeight / v.videoWidth; }
-  const x = camX + (viewW - w) / 2, y = horizon - h * BG_HORIZON;
+  const x = camX + (viewW - w) / 2, y = horizon - h * hz;
   ctx.fillStyle = "#05080f"; ctx.fillRect(camX, camY, viewW, viewH);
   ctx.drawImage(v, x, y, w, h);
   return true;
@@ -82,20 +84,15 @@ function drawBackground(bi) {
     if (x + b.w < camX - 20 || x > camX + viewW + 20) continue;
     ctx.fillRect(x, base - b.h, b.w, b.h + 40);
     if (b.stack) ctx.fillRect(x + b.w * 0.6, base - b.h - b.stack, 14, b.stack);
-    if (b.lit > 0.55) { ctx.fillStyle = `rgba(${gr},${gg},${gb},${0.18 * pulse})`; for (let wy = base - b.h + 18; wy < base - 20; wy += 26) ctx.fillRect(x + 10, wy, b.w - 20, 6); ctx.fillStyle = th.far; }
+    if (b.lit > 0.55) {
+      // scattered window lights (a fixed pattern per building), not full-width stripes
+      ctx.fillStyle = `rgba(${gr},${gg},${gb},${0.22 * pulse})`;
+      let k = Math.floor(b.x * 13 + b.h * 7);
+      for (let wy = base - b.h + 16; wy < base - 20; wy += 22)
+        for (let wx = x + 10; wx < x + b.w - 16; wx += 18) { k = (k * 1103 + 12345) % 2048; if (k < 700) ctx.fillRect(wx, wy, 7, 9); }
+      ctx.fillStyle = th.far;
+    }
   }
-  const mx = camX * 0.55, span = 260;
-  ctx.strokeStyle = "rgba(201,211,219,0.07)"; ctx.lineWidth = 6;
-  const start = Math.floor(mx / span) - 1;
-  for (let i = start; i < start + viewW / span + 3; i++) {
-    const x = camX + i * span - mx;
-    ctx.beginPath(); ctx.moveTo(x, camY - 50); ctx.lineTo(x, base + 40); ctx.stroke();
-  }
-  ctx.lineWidth = 3;
-  const ty = 3 * T;
-  ctx.beginPath(); ctx.moveTo(camX, ty); ctx.lineTo(camX + viewW, ty); ctx.moveTo(camX, ty + 40); ctx.lineTo(camX + viewW, ty + 40);
-  for (let i = start; i < start + viewW / 40 + 3; i++) { const x = camX + i * 40 - (mx % 40); ctx.moveTo(x, ty); ctx.lineTo(x + 40, ty + 40); }
-  ctx.stroke();
 }
 
 // dance floor + lasers around the rival
@@ -123,41 +120,44 @@ function drawArena(bi) {
 }
 
 function drawTiles() {
-  if (padBand) { ctx.fillStyle = "#26333f"; ctx.fillRect(camX - T, ROWS * T, viewW + 2 * T, padBand / zoom + T); }
+  const K = theme.kit;
+  if (padBand) { ctx.fillStyle = K.pad; ctx.fillRect(camX - T, ROWS * T, viewW + 2 * T, padBand / zoom + T); }
   const c0 = Math.max(0, Math.floor(camX / T) - 1), c1 = Math.min(COLS - 1, Math.ceil((camX + viewW) / T) + 1);
   for (let r = 0; r < ROWS; r++) for (let c = c0; c <= c1; c++) {
     const t = grid[r][c], x = c * T, y = r * T;
     if (t === "/" || t === "\\") {
       const up = t === "/";
-      ctx.fillStyle = "#4b5e70"; ctx.beginPath();
+      ctx.fillStyle = K.face; ctx.beginPath();
       if (up) { ctx.moveTo(x, y + T); ctx.lineTo(x + T, y); ctx.lineTo(x + T, y + T); } else { ctx.moveTo(x, y); ctx.lineTo(x + T, y + T); ctx.lineTo(x, y + T); }
       ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = "#c9d3db"; ctx.lineWidth = 5; ctx.beginPath();
+      ctx.strokeStyle = K.cap; ctx.lineWidth = 5; ctx.beginPath();
       if (up) { ctx.moveTo(x, y + T - 2); ctx.lineTo(x + T, y - 2); } else { ctx.moveTo(x, y - 2); ctx.lineTo(x + T, y + T - 2); }
       ctx.stroke();
     } else if (t === "#") {
       const above = tileAt(c, r - 1), top = above !== "#" && above !== "/" && above !== "\\";
-      ctx.fillStyle = top ? "#4b5e70" : "#2c3c4c"; ctx.fillRect(x, y, T, T);
+      ctx.fillStyle = top ? K.face : K.body; ctx.fillRect(x, y, T, T);
       ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.fillRect(x + T - 2, y, 2, T); ctx.fillRect(x, y + T - 2, T, 2);
       if (top) {
-        ctx.fillStyle = "#c9d3db"; ctx.fillRect(x, y, T, 5);
-        ctx.fillStyle = "#7f93a5"; ctx.fillRect(x, y + 5, T, 3);
-        ctx.fillStyle = "#22313f"; ctx.fillRect(x + 8, y + 18, 4, 4); ctx.fillRect(x + T - 12, y + 18, 4, 4);
-      } else if ((c + r) % 3 === 0) { ctx.fillStyle = "#33465a"; ctx.fillRect(x + 6, y + 6, T - 12, T - 12); }
+        ctx.fillStyle = K.cap; ctx.fillRect(x, y, T, 5);
+        ctx.fillStyle = K.lip; ctx.fillRect(x, y + 5, T, 3);
+        ctx.fillStyle = K.edge; ctx.fillRect(x, y + 8, T, 2);
+        ctx.fillStyle = K.rivet; ctx.fillRect(x + 8, y + 18, 4, 4); ctx.fillRect(x + T - 12, y + 18, 4, 4);
+      } else if ((c + r) % 3 === 0) { ctx.fillStyle = K.panel; ctx.fillRect(x + 6, y + 6, T - 12, T - 12); }
     } else if (t === "=") {
-      ctx.fillStyle = "#f2a23a"; ctx.fillRect(x, y, T, 14);
-      ctx.fillStyle = "#b46d1c"; ctx.fillRect(x, y + 10, T, 4);
-      ctx.strokeStyle = "#b46d1c"; ctx.lineWidth = 2; ctx.beginPath();
+      ctx.fillStyle = K.girder; ctx.fillRect(x, y, T, 14);
+      ctx.fillStyle = K.girderDark; ctx.fillRect(x, y + 10, T, 4);
+      ctx.strokeStyle = K.girderDark; ctx.lineWidth = 2; ctx.beginPath();
       ctx.moveTo(x + 4, y + 14); ctx.lineTo(x + T / 2, y + 26); ctx.lineTo(x + T - 4, y + 14); ctx.stroke();
     } else if (t === "^") {
-      ctx.fillStyle = "#8b99a6";
+      ctx.fillStyle = K.spike;
       for (let i = 0; i < 4; i++) { const sx = x + i * 12; ctx.beginPath(); ctx.moveTo(sx, y + T); ctx.lineTo(sx + 6, y + 20); ctx.lineTo(sx + 12, y + T); ctx.fill(); }
-      ctx.fillStyle = "#d9e2e8"; for (let i = 0; i < 4; i++) ctx.fillRect(x + i * 12 + 5, y + 20, 2, 8);
+      ctx.fillStyle = K.tip; for (let i = 0; i < 4; i++) ctx.fillRect(x + i * 12 + 5, y + 20, 2, 8);
     }
   }
 }
 
 function drawProps() {
+  const K = theme.kit;
   for (const h of hints) {
     if (h.x < camX - 200 || h.x > camX + viewW + 200) continue;
     const near = Math.abs(pl.x + ch.W / 2 - h.x) < h.w, a = 0.55 + 0.45 * Math.sin(state.time * 6);
@@ -179,14 +179,14 @@ function drawProps() {
     ctx.restore();
   }
   for (const k of checkpoints) {
-    ctx.fillStyle = "#56697b"; ctx.fillRect(k.x - 3, k.y - 120, 6, 120); ctx.fillRect(k.x - 12, k.y - 6, 24, 6);
+    ctx.fillStyle = K.post; ctx.fillRect(k.x - 3, k.y - 120, 6, 120); ctx.fillRect(k.x - 12, k.y - 6, 24, 6);
     const col = k.on ? "#6fe0a0" : "#c4504a";
     ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = k.on ? 22 : 8;
     ctx.fillStyle = col; ctx.fillRect(k.x - 9, k.y - 136, 18, 18); ctx.restore();
   }
   const gx = goal.x, gy = goal.y, locked = rival && !rival.defeated;
-  ctx.fillStyle = "#56697b"; ctx.fillRect(gx - 56, gy - 190, 10, 190); ctx.fillRect(gx + 46, gy - 190, 10, 190); ctx.fillRect(gx - 56, gy - 200, 112, 14);
-  ctx.fillStyle = "#33465a"; ctx.fillRect(gx - 50, gy - 10, 100, 10);
+  ctx.fillStyle = K.post; ctx.fillRect(gx - 56, gy - 190, 10, 190); ctx.fillRect(gx + 46, gy - 190, 10, 190); ctx.fillRect(gx - 56, gy - 200, 112, 14);
+  ctx.fillStyle = K.panel; ctx.fillRect(gx - 50, gy - 10, 100, 10);
   const pulse = 0.35 + 0.25 * Math.sin(state.time * 4);
   const lg = ctx.createLinearGradient(0, gy - 186, 0, gy - 10);
   const gc = locked ? "196,80,74" : "111,224,160";
