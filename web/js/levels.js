@@ -54,6 +54,13 @@ const BG_CLIPS = [
   { theme: 1, src: "assets/bg/furnace.mp4", horizon: 0.71 },
   { theme: 2, src: "assets/bg/midnight.mp4", horizon: 0.88 },
   { theme: 3, src: "assets/bg/toxic.mp4", horizon: 0.78 },
+  { theme: 4, src: "assets/bg/red-alert.mp4", horizon: 0.66 },
+  { theme: 1, src: "assets/bg/scrap-yard.mp4", horizon: 0.8 },
+  { theme: 2, src: "assets/bg/launch-pad.mp4", horizon: 0.88 },
+  { theme: 3, src: "assets/bg/catwalks.mp4", horizon: 0.88 },
+  { theme: 0, src: "assets/bg/vault.mp4", horizon: 0.86 },
+  { theme: 4, src: "assets/bg/hive.mp4", horizon: 0.87 },
+  { theme: 1, src: "assets/bg/tank-pit.mp4", horizon: 0.87 },
 ];
 // Grades restyle a clip without regenerating it, drawn over the video each frame:
 //   tint/amt  recolour (keeps each pixel's brightness, takes the tint's hue and saturation)
@@ -167,14 +174,14 @@ const DANCE_LEVELS = [
   makeLevel({ name: "Cooling towers", bpm: 100, theme: 3, bgVideo: "assets/bg/toxic.mp4", bgHorizon: 0.78, rounds: [{ beats: 4, n: 4 }, { beats: 8, n: 6 }, { beats: 8, n: 7, eighths: true }] },
     ["stones", "spikeRun", "rest", "girderPit", "spikeHop", "rest", "pillars"], true),
   // hybrid boss levels
-  makeLevel({ name: "Scrap yard", theme: 1, boss: "bruiser", ...bgLook(1, "ash", true) }, ["step", "spikeHop", "rest", "stones", "spikeRun", "rest", "tower"], true),
-  makeLevel({ name: "Launch pad", theme: 2, boss: "rocketbrute", ...bgLook(2, "dawn", true) }, ["highRoad", "rest", "girderPit", "stairs", "rest", "spikeField"], true),
-  makeLevel({ name: "Catwalks", theme: 3, boss: "stilts", ...bgLook(3, "teal", true) }, ["girderPit", "highRoad", "rest", "pillars", "rest", "spikeHop", "stones"], true),
-  makeLevel({ name: "The vault", theme: 0, boss: "goldrunner", ...bgLook(0, "gold", true) }, ["stairs", "spikeField", "rest", "tower", "pillars", "rest", "spikeRun", "highRoad"], true),
-  makeLevel({ name: "The hive", theme: 4, boss: "bughead", ...bgLook(3, "violet") }, ["pillars", "stones", "rest", "spikeHop", "girderPit", "rest", "spikeField", "tower"], true),
-  makeLevel({ name: "Tank pit", theme: 1, boss: "spidertank", ...bgLook(1, "blood") }, ["spikeRun", "highRoad", "rest", "girderPit", "pillars", "rest", "spikeHop", "stones", "spikeField"], true),
+  makeLevel({ name: "Scrap yard", theme: 1, boss: "bruiser", ...bgLook(5) }, ["step", "spikeHop", "rest", "stones", "spikeRun", "rest", "tower"], true),
+  makeLevel({ name: "Launch pad", theme: 2, boss: "rocketbrute", ...bgLook(6) }, ["highRoad", "rest", "girderPit", "stairs", "rest", "spikeField"], true),
+  makeLevel({ name: "Catwalks", theme: 3, boss: "stilts", ...bgLook(7) }, ["girderPit", "highRoad", "rest", "pillars", "rest", "spikeHop", "stones"], true),
+  makeLevel({ name: "The vault", theme: 0, boss: "goldrunner", ...bgLook(8) }, ["stairs", "spikeField", "rest", "tower", "pillars", "rest", "spikeRun", "highRoad"], true),
+  makeLevel({ name: "The hive", theme: 4, boss: "bughead", ...bgLook(9) }, ["pillars", "stones", "rest", "spikeHop", "girderPit", "rest", "spikeField", "tower"], true),
+  makeLevel({ name: "Tank pit", theme: 1, boss: "spidertank", ...bgLook(10) }, ["spikeRun", "highRoad", "rest", "girderPit", "pillars", "rest", "spikeHop", "stones", "spikeField"], true),
   // final: your dark clone
-  makeLevel({ name: "Core reactor", theme: 4, clone: true }, ["highRoad", "spikeHop", "rest", "pillars", "spikeField", "rest", "girderPit", "tower"], true),
+  makeLevel({ name: "Core reactor", theme: 4, clone: true, ...bgLook(4) }, ["highRoad", "spikeHop", "rest", "pillars", "spikeField", "rest", "girderPit", "tower"], true),
 ];
 // tempo and routine size per dance level: a gentle ramp from 88 to 106 BPM
 (() => {
