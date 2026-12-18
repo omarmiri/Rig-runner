@@ -72,6 +72,7 @@ const DANCE_LEVELS = [
   },
   {
     name: "Foundry", bpm: 92, theme: 1, cols: 121, rivalCol: 109, goalCol: 116,
+    bgVideo: "assets/bg/furnace.mp4",
     rounds: [{ beats: 4, n: 4 }, { beats: 8, n: 5 }, { beats: 8, n: 6 }],
     build() {
       ground(0, 12, 10); bolt(6, 8); bolt(9, 8);
