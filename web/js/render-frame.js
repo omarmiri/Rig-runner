@@ -1,4 +1,4 @@
-// Bolt Beat · Frame render and HUD.
+// Bolt Beats · Frame render and HUD.
 "use strict";
 const dancePadGrid = document.querySelector("#touchDance .dpad");
 function render(dt) {

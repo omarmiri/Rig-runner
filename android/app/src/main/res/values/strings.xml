@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Bolt Beat</string>
+    <string name="app_name">Bolt Beats</string>
     <string name="press_back_again">Press back again to exit</string>
 
     <!-- AdMob. The app ID below is Google's public TEST app ID; replace it and fill in the two

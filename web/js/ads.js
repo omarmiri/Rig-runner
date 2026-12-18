@@ -1,12 +1,12 @@
-// Bolt Beat · Ad breaks. The ads themselves live in the Android app (window.BoltBeatAds, a native
+// Bolt Beats · Ad breaks. The ads themselves live in the Android app (window.BoltBeatAds, a native
 // bridge); on the website, or with ads switched off in the app, every call here is a no-op and the
 // game carries straight on.
 //
 //  - Level break: pressing "Next level" on a level-complete card asks the app for a break. The app
-//    decides (it shows an interstitial every N levels, N pulled from Supabase) and the game moves on
-//    once the ad closes.
-//  - Easier boss: after losing a dance-off, an optional rewarded ad lowers what that boss needs from
-//    60% to 50% (the 50 also comes from the app's config) for the rematch.
+//    decides (an interstitial every 2 levels; the 2 can be changed from Supabase) and the game moves
+//    on once the ad closes.
+//  - Skip the boss: after losing a dance-off, an optional rewarded interstitial counts that boss as
+//    beaten (battle.js skipBoss) and the player walks on to the dock.
 "use strict";
 const ads = {
   waiting: null,     // { kind, then, timer } while an ad is on screen
@@ -23,7 +23,6 @@ const ads = {
 
   // Optional rewarded ad. The button only appears when the app has one loaded.
   rewardReady() { return this.call("rewardedReady") === true; },
-  easyPass() { const v = Number(this.call("easyPassPercent")); return v >= 30 && v < PASS * 100 ? v / 100 : 0.5; },
   showRewarded(onReward) {
     if (this.busy()) return;
     if (this.call("showRewarded") === true) this.wait("reward", onReward);

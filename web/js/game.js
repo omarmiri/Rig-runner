@@ -1,4 +1,4 @@
-// Bolt Beat · Game state, level flow and saved progress.
+// Bolt Beats · Game state, level flow and saved progress.
 "use strict";
 // ================= Game state =================
 const state = { mode: "title", gameMode: "dance", levelIdx: 0, time: 0, runTime: 0, timing: false, collected: 0, totalTime: 0, totalBolts: 0, totalAcc: [] };
@@ -18,6 +18,7 @@ function resetPlayer(at) {
 }
 function restartLevel() {
   // levels 1-11 are the story; from level 12 on, levels and bosses are generated (endless)
+  state.bossSkipped = null;   // a fresh try at the level: the boss has to be danced (or skipped) again
   state.endless = state.mode !== "title" && state.levelIdx >= STORY_LEN;
   levelDef = state.endless ? endlessLevel(state.levelIdx) : DANCE_LEVELS[state.mode === "title" ? 0 : state.levelIdx];
   loadLevel(levelDef);
@@ -124,6 +125,9 @@ function pauseGame() {
   document.body.classList.add("menu");
   document.getElementById("resumeBtn").focus({ preventScroll: true });
 }
+// Landscape only: turning a touch device upright pauses play (style.css shows the "turn sideways" screen).
+const portraitMq = matchMedia("(orientation: portrait) and (pointer: coarse)");
+portraitMq.addEventListener("change", e => { if (e.matches) pauseGame(); });
 function closePause() { state.paused = false; pauseCard.hidden = true; panel.hidden = true; document.body.classList.remove("menu"); }
 function resumeGame() {
   if (!state.paused) return;

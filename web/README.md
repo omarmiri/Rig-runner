@@ -1,4 +1,4 @@
-# Bolt Beat (website version)
+# Bolt Beats (website version)
 
 A browser platformer starring robots built from rig parts: five playable robots and one continuous game. Eleven story levels end in dance battles against rival robots, hybrid bosses and your own dark clone; after the story the game keeps going with endless levels and bosses that are generated on the fly, proven beatable before you play them, and grow every five levels.
 

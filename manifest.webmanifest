@@ -1,11 +1,11 @@
 {
-  "name": "Bolt Beat",
-  "short_name": "Bolt Beat",
+  "name": "Bolt Beats",
+  "short_name": "Bolt Beats",
   "description": "A robot platformer with dance battles, hybrid bosses and endless generated levels.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#0f1a24",
   "theme_color": "#0f1a24",
   "icons": [

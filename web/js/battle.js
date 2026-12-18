@@ -1,4 +1,4 @@
-// Bolt Beat · Dance battle rules: routines, timing, scoring, boss skills.
+// Bolt Beats · Dance battle rules: routines, timing, scoring, boss skills.
 "use strict";
 // ================= Dance battle =================
 const MOVES = ["up", "down", "left", "right", "act"];
@@ -72,8 +72,7 @@ function makeRound(spec, opts = {}) {
 }
 function startBattle() {
   const lead = 1.2;
-  // an "easier boss" reward (see ads.js) lowers what this boss needs until it's beaten
-  const B = { rival, pass: state.easyBoss === state.levelIdx ? ads.easyPass() : PASS, started: false, start: music.nextBar(music.now(), lead), lat: music.lat() + timing.offset(), rounds: [], score: 0, max: 0, outcome: null, done: false, countSched: false };
+  const B = { rival, pass: PASS, started: false, start: music.nextBar(music.now(), lead), lat: music.lat() + timing.offset(), rounds: [], score: 0, max: 0, outcome: null, done: false, countSched: false };
   let cur = 4;
   // tap-along warm-up (see timing.js): beats 0-3 count in, 4-11 tap on every beat, 12-15 get ready
   B.warm = timing.wantsWarmup();
@@ -213,16 +212,29 @@ function updateBattle(dt) {
   if (B.outcome && b >= B.end + 4.5 && !B.done) {
     B.done = true;
     if (B.outcome === "win") {
-      rival.defeated = true; state.totalAcc.push(B.acc); battle = null; music.intensity = 1; state.easyBoss = null;
+      rival.defeated = true; state.totalAcc.push(B.acc); battle = null; music.intensity = 1;
       document.body.classList.remove("battling");
     } else {
       const acc = Math.round(B.acc * 100);
       if (loseEnergy(ENERGY.battle, pl.x + ch.W / 2, pl.y)) { gameOver(); return; }
       showCard(`<span class="eyebrow neon">Level ${state.levelIdx + 1} · ${levelDef.name}</span><h1>Out-danced</h1>
         <p>${rival.ch.name} kept the dock and shook you to pieces: <b>-${ENERGY.battle} energy</b> (${state.energy} left, and the bolts went back into the level). You hit ${acc}% of the moves; you need ${Math.round(B.pass * 100)}% to win.</p>
-        <div class="actions"><button class="btn" data-act="primary" type="button">Battle again</button>${state.easyBoss !== state.levelIdx && ads.rewardReady() ? `<button class="btn reward" data-act="reward" type="button">Watch an ad · rematch needs ${Math.round(ads.easyPass() * 100)}%</button>` : ""}${state.endless ? `<button class="btn ghost" data-act="end" type="button">End run</button>` : ""}<button class="btn ghost" data-act="menu" type="button">Menu</button></div>`,
+        <div class="actions"><button class="btn" data-act="primary" type="button">Battle again</button>${ads.rewardReady() ? `<button class="btn reward" data-act="reward" type="button">Watch an ad · skip this boss</button>` : ""}${state.endless ? `<button class="btn ghost" data-act="end" type="button">End run</button>` : ""}<button class="btn ghost" data-act="menu" type="button">Menu</button></div>`,
         () => { play(); battle = null; rival.dance = null; for (let i = debris.length - 1; i >= 0; i--) if (debris[i].owner === "player") debris.splice(i, 1); pl.shattered = false; pl.flash = 0.6; startBattle(); });
-      winCard.querySelector("[data-act=reward]")?.addEventListener("click", () => ads.showRewarded(() => { state.easyBoss = state.levelIdx; cardPrimary(); }));
+      winCard.querySelector("[data-act=reward]")?.addEventListener("click", () => ads.showRewarded(skipBoss));
     }
   }
+}
+// The "skip the boss" reward (ads.js): put the player back together and count the boss as beaten, so the
+// dock opens and the level finishes as usual. The energy lost in the dance-off stays lost.
+function skipBoss() {
+  if (!battle || battle.outcome !== "lose" || !rival) return;
+  play();
+  battle = null; rival.dance = null;
+  for (let i = debris.length - 1; i >= 0; i--) if (debris[i].owner === "player") debris.splice(i, 1);
+  pl.shattered = false; pl.flash = 0.6;
+  shatter(rival.ch, rival.pose, rival.x, rival.y + 2, -1, "rival"); rival.shattered = true; rival.defeated = true;
+  state.bossSkipped = state.levelIdx; music.intensity = 1;
+  document.body.classList.remove("battling");
+  banner = { text: rival.ch.name + " skipped", sub: "The dock is open", until: state.time + 2.6, color: "#6fe0a0" };
 }

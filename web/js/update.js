@@ -1,4 +1,4 @@
-// Bolt Beat · Per-step update: player, rival and dance animation, level finish cards.
+// Bolt Beats · Per-step update: player, rival and dance animation, level finish cards.
 "use strict";
 // ================= Update =================
 function update(dt) {
@@ -191,13 +191,14 @@ function finishLevel() {
     state.totalTime += state.runTime; state.totalBolts += state.collected;
     state.carry = state.energy;   // energy carries into the next level
     writeSave(state.levelIdx + 1);   // the game always continues: story, then endless
+    const skipped = state.bossSkipped === state.levelIdx;   // boss skipped with the rewarded ad (battle.js)
     if (state.endless) {
       const i = state.levelIdx, dance = true;
       state.cleared = i + 1; saveBest(state.cleared);
       let extra = "";
       if (dance) {
         const sp = levelDef.bossSpec, acc = state.totalAcc[state.totalAcc.length - 1] || 0;
-        extra += `<dt>Dance</dt><dd>${Math.round(acc * 100)}% against ${rival ? rival.ch.name : "the boss"}</dd>`;
+        extra += `<dt>Dance</dt><dd>${skipped ? "skipped" : Math.round(acc * 100) + "%"} against ${rival ? rival.ch.name : "the boss"}</dd>`;
         const nx = endlessBossSpec(i + 1);
         var note = (sp && sp.milestone ? `<p>Set ${Math.floor(endlessOf(i) / 5) + 1} cleared. The next bosses grow to ${bossScaleFor(i + 1).toFixed(1)}×.</p>` : "") +
           `<p>Next boss: ${nx.name} · ${nx.blurb}.</p>`;
@@ -213,7 +214,7 @@ function finishLevel() {
     if (!last) {
       const nxt = DANCE_LEVELS[state.levelIdx + 1];
       showCard(`<span class="eyebrow neon">Level ${state.levelIdx + 1} cleared · ${levelDef.name}</span><h1>Docked</h1>
-        <dl><dt>Time</dt><dd>${state.runTime.toFixed(2)} s</dd><dt>Energy</dt><dd>${state.energy} / ${bolts.length}${state.energy >= bolts.length ? " · max" : ""}</dd><dt>Dance</dt><dd>${Math.round(acc * 100)}% against ${rival ? rival.ch.name : "the rival"}</dd></dl>
+        <dl><dt>Time</dt><dd>${state.runTime.toFixed(2)} s</dd><dt>Energy</dt><dd>${state.energy} / ${bolts.length}${state.energy >= bolts.length ? " · max" : ""}</dd><dt>Dance</dt><dd>${skipped ? "skipped" : Math.round(acc * 100) + "%"} against ${rival ? rival.ch.name : "the rival"}</dd></dl>
         <p>Next: ${nxt.name}, ${nxt.bpm} BPM. ${nxt.clone ? "The final rival is waiting: your own dark clone." : nxt.boss ? "A hybrid boss guards the next dock." : "The routines get longer and faster."}</p>
         <div class="actions"><button class="btn" data-act="primary" type="button">Next level</button><button class="btn ghost" data-act="menu" type="button">Menu</button></div>`,
         () => ads.levelBreak(state.levelIdx + 1, () => { state.finished = false; state.levelIdx++; startLevel(); }));

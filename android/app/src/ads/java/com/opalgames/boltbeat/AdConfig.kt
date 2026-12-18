@@ -12,7 +12,7 @@ import kotlin.concurrent.thread
  * Ad settings that can be tuned without shipping an update. They live in a Supabase table
  * (see android/supabase/app_config.sql), one row per setting:
  *
- *   app = 'bolt-beat', key = 'interstitial_every_levels', value = 3
+ *   app = 'bolt-beat', key = 'interstitial_every_levels', value = 2
  *
  * [refresh] pulls them over Supabase's REST API on launch and caches them, so the app uses the
  * last known values when offline and the built-in defaults until the first successful pull.
@@ -26,13 +26,10 @@ class AdConfig(private val context: Context) {
     val adsEnabled: Boolean get() = prefs.getBoolean(KEY_ADS_ENABLED, true)
 
     /** Show an interstitial once every this many cleared levels (0 = never). */
-    val interstitialEveryLevels: Int get() = prefs.getInt(KEY_EVERY_LEVELS, 3).coerceIn(0, 50)
+    val interstitialEveryLevels: Int get() = prefs.getInt(KEY_EVERY_LEVELS, 2).coerceIn(0, 50)
 
-    /** …and never twice within this many seconds, however fast levels go. */
-    val interstitialMinIntervalSec: Int get() = prefs.getInt(KEY_MIN_INTERVAL, 120).coerceIn(0, 3600)
-
-    /** What a boss needs after the player watches the rewarded ad (normally 60). */
-    val easyPassPercent: Int get() = prefs.getInt(KEY_EASY_PASS, 50).coerceIn(30, 59)
+    /** …and never twice within this many seconds (0 = no limit: every 2nd level, however fast). */
+    val interstitialMinIntervalSec: Int get() = prefs.getInt(KEY_MIN_INTERVAL, 0).coerceIn(0, 3600)
 
     fun refresh() {
         val base = context.getString(R.string.supabase_url).trim().trimEnd('/')
@@ -58,11 +55,11 @@ class AdConfig(private val context: Context) {
                     val v = row.opt("value")
                     when (val k = row.optString("key")) {
                         KEY_ADS_ENABLED -> (v as? Boolean)?.let { edit.putBoolean(k, it) }
-                        KEY_EVERY_LEVELS, KEY_MIN_INTERVAL, KEY_EASY_PASS -> (v as? Number)?.let { edit.putInt(k, it.toInt()) }
+                        KEY_EVERY_LEVELS, KEY_MIN_INTERVAL -> (v as? Number)?.let { edit.putInt(k, it.toInt()) }
                     }
                 }
                 edit.apply()
-                Log.i(TAG, "Ad config: every=$interstitialEveryLevels levels, min=${interstitialMinIntervalSec}s, easy=$easyPassPercent%, on=$adsEnabled")
+                Log.i(TAG, "Ad config: every=$interstitialEveryLevels levels, min=${interstitialMinIntervalSec}s, on=$adsEnabled")
             } catch (e: Exception) {
                 Log.w(TAG, "Ad config fetch failed, keeping cached values", e)
             }
@@ -75,6 +72,5 @@ class AdConfig(private val context: Context) {
         const val KEY_ADS_ENABLED = "ads_enabled"
         const val KEY_EVERY_LEVELS = "interstitial_every_levels"
         const val KEY_MIN_INTERVAL = "interstitial_min_interval_sec"
-        const val KEY_EASY_PASS = "rewarded_easy_pass_percent"
     }
 }

@@ -1,4 +1,4 @@
-// Bolt Beat · Audio timing calibration for dance-offs.
+// Bolt Beats · Audio timing calibration for dance-offs.
 //
 // Dance-offs judge taps against the music clock, corrected by the latency the browser reports.
 // Phones often report it wrong, and Bluetooth headphones add 150-250 ms on top, so the game also

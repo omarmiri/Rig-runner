@@ -1,6 +1,6 @@
-# Bolt Beat — Android
+# Bolt Beats — Android
 
-The Android app for Bolt Beat: the web game in `../web` running full screen in a WebView.
+The Android app for Bolt Beats: the web game in `../web` running full screen in a WebView.
 Package `com.opalgames.boltbeat` (debug builds: `com.opalgames.boltbeat.debug`, so both can be installed side by side).
 
 ## How it works
@@ -24,43 +24,46 @@ Package `com.opalgames.boltbeat` (debug builds: `com.opalgames.boltbeat.debug`, 
   speaker, wired, USB or Bluetooth headphones (`window.BoltBeatAudio`), and `web/js/timing.js` keeps a
   separate tap-along calibration for each, so switching to Bluetooth doesn't make every hit "late".
 - The volume buttons always control the game's (media) volume.
-- Immersive full screen, screen kept on, any orientation (portrait or landscape), notch-safe.
+- Immersive full screen, screen kept on, landscape only (either way up), notch-safe.
 - If the WebView's renderer is killed for memory or crashes, a fresh WebView replaces it instead of the
   app closing (at most 3 times a minute).
 
-## Ads (built, left out of the app by default)
+## Ads (AdMob, with Unity Ads through mediation)
 
 Two ad moments, both driven by the game through `window.BoltBeatAds` (`AdManager.kt` ↔ `web/js/ads.js`):
 
 - **Level break (interstitial):** when the player presses *Next level* (or *Keep going* after the story),
-  an interstitial shows once every **N cleared levels** and never twice within **M seconds**. The game
+  an interstitial shows after every **2nd cleared level** (tunable from Supabase, below). The game
   waits for the ad to close, then starts the next level. If one is due but none has loaded, it shows at
   the next break instead.
-- **Easier boss (rewarded interstitial, opt-in):** after losing a dance-off, the Out-danced card offers
-  *Watch an ad · rematch needs 50%*. Watching it to the end lowers what that boss needs from 60% to 50%
-  until the player beats it (it carries over a fall, not to the next level). Skipping the ad gives nothing.
+- **Skip the boss (rewarded interstitial, opt-in):** after losing a dance-off, the Out-danced card offers
+  *Watch an ad · skip this boss*. Watching it to the end counts the boss as beaten: it falls apart, the
+  dock opens and the player walks on to finish the level. Closing the ad early gives nothing.
   The button only appears when an ad is loaded.
 
 On the website, or with ads off, `BoltBeatAds` isn't there (or says no) and the game carries straight on.
 
-**Default build = no ads at all.** Without the flag below, the Ads SDK isn't in the app: `src/noads` supplies a
-stand-in `AdManager` that always says no, the app requests **no permissions** (not even internet), makes no
-network calls, and the Play data safety answer is "no data collected". The real code is in `src/ads`.
+**Unity Ads** bids for both placements through AdMob mediation: the adapter (`com.google.ads.mediation:unity`)
+and the Unity Ads SDK are Gradle dependencies, and there's no Unity code in the app. It stays idle until you
+add Unity Ads to a mediation group for the two ad units in the AdMob console (with the Unity game ID and
+placement IDs from the Unity dashboard).
 
-**Turning ads on:** put `bb.adsEnabled=true` in `local.properties` and rebuild (this adds the Ads SDK, `src/ads`
-and the SDK's permissions, so update the Play data safety form and "Contains ads" when you ship it). Debug builds always use
-Google's test ads; add `bb.adForceTest=true` for test ads in a release build. Before a real release, put
-the real AdMob app ID and the two unit IDs in `res/values/strings.xml` (the app ID there now is Google's
-test ID) and publish a consent (UMP) message in the AdMob console: ads only load after consent is settled.
+**Before a real release:** put the real AdMob app ID and the two unit IDs in `res/values/strings.xml` (the
+app ID there now is Google's test ID, and release builds won't request ads with blank units), publish a
+consent (UMP) message in the AdMob console (ads only load after consent is settled), and set "Contains ads"
+and the data safety form in Play Console. Debug builds always use Google's test ads; add
+`bb.adForceTest=true` to `local.properties` for test ads in a release build.
+
+**Building without ads:** `bb.adsEnabled=false` in `local.properties` leaves the Ads SDK out: `src/noads`
+supplies a stand-in `AdManager` that always says no, and the app requests no internet permission at all.
 
 **Settings from Supabase:** `AdConfig.kt` pulls the numbers on each launch and caches them (built-in
 defaults until the first pull, last known values when offline):
 
 | key (`app = 'bolt-beat'`) | default | meaning |
 |---|---|---|
-| `interstitial_every_levels` | 3 | an interstitial after every Nth cleared level (0 = never) |
-| `interstitial_min_interval_sec` | 120 | minimum gap between interstitials |
-| `rewarded_easy_pass_percent` | 50 | what a boss needs after the rewarded ad (normally 60; 30–59 allowed) |
+| `interstitial_every_levels` | 2 | an interstitial after every Nth cleared level (0 = never) |
+| `interstitial_min_interval_sec` | 0 | minimum gap in seconds between interstitials (0 = no limit) |
 | `ads_enabled` | true | remote kill switch (the build switch above must be on as well) |
 
 To connect it: run [`supabase/app_config.sql`](supabase/app_config.sql) in the project's SQL editor (it

@@ -27,7 +27,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 
 /**
- * Bolt Beat for Android: the web game (../web, copied in at build time) running full screen in
+ * Bolt Beats for Android: the web game (../web, copied in at build time) running full screen in
  * a WebView, served from the APK over a virtual https origin so it works offline.
  *
  * Native jobs, all small:
@@ -38,7 +38,7 @@ import androidx.webkit.WebViewAssetLoader
  *  - controllers are read here and handed to the page as a standard Gamepad API pad
  *    (the WebView does not pass them through itself), with rumble back to the controller;
  *  - a crashed or killed WebView renderer is replaced instead of taking the app down;
- *  - ads (AdManager): an interstitial every few levels and an opt-in "easier boss" reward, off for now.
+ *  - ads (AdManager): an interstitial every 2 levels and an opt-in "skip the boss" reward.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -111,7 +111,7 @@ class MainActivity : AppCompatActivity() {
             onPageReady = { it.evaluateJavascript(INIT_JS, null) },
             onRendererGone = { dead -> replaceDeadWebView(dead) }
         )
-        // window.BoltBeatAds: level breaks and the easier-boss reward (web/js/ads.js).
+        // window.BoltBeatAds: level breaks and the skip-the-boss reward (web/js/ads.js).
         webView.addJavascriptInterface(adManager.bridge, "BoltBeatAds")
         // window.BoltBeatAudio: which output is playing, so dance-off timing is kept per output.
         webView.addJavascriptInterface(AudioRouteBridge(this), "BoltBeatAudio")

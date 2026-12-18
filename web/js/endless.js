@@ -1,4 +1,4 @@
-// Bolt Beat · Endless mode: accessories, generated bosses, level pipeline, best score.
+// Bolt Beats · Endless mode: accessories, generated bosses, level pipeline, best score.
 "use strict";
 // ---------- accessories, drawn in code and worn on the head ----------
 const ACC = {

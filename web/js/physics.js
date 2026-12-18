@@ -1,4 +1,4 @@
-// Bolt Beat · Level loading and movement physics shared by the player and the solver.
+// Bolt Beats · Level loading and movement physics shared by the player and the solver.
 "use strict";
 function loadLevel(def) {
   COLS = def.cols;

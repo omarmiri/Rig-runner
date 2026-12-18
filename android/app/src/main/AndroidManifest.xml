@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No permissions: the game is bundled and runs offline. A build with ads
-         (bb.adsEnabled=true) gets INTERNET and the ad permissions from the Ads SDK. -->
+    <!-- The game is bundled and runs offline. INTERNET and the ad permissions come from the
+         Ads SDK (a build made with bb.adsEnabled=false has none of them). -->
 
     <!-- Controllers and touch are both optional: phones, tablets, TV boxes and Chromebooks. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -26,14 +26,14 @@
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="@string/admob_app_id" />
 
-        <!-- configChanges: rotating or plugging in a controller keeps the running game
+        <!-- Landscape only (either way up). configChanges: rotating or plugging in a controller keeps the running game
              (and its music clock) alive instead of restarting the activity. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="fullUser"
+            android:screenOrientation="sensorLandscape"
             android:windowSoftInputMode="adjustNothing">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

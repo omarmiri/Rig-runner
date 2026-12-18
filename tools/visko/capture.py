@@ -1,4 +1,4 @@
-"""Bolt Beat · record a Visko Orbis (Reactor) scene to MP4 and make a seamless loop of it.
+"""Bolt Beats · record a Visko Orbis (Reactor) scene to MP4 and make a seamless loop of it.
 
 Visko only streams live video, so this script runs a session, lets the scene settle, records
 N seconds, then cross-fades the end into the start so the file loops without a seam.

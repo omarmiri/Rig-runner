@@ -36,14 +36,14 @@ abstract class SyncWebGame : DefaultTask() {
 }
 
 /* Ad switches, read from local.properties (untracked), so testing ads never means editing source:
- *   bb.adsEnabled=true   build WITH ads: adds the Ads SDK and src/ads (it is OFF by default: the
- *                        default build has no Ads SDK, no ad permissions and no network use at all)
+ *   bb.adsEnabled=false  build WITHOUT ads: no Ads SDK, no ad permissions, no network use at all
+ *                        (ads are ON by default: AdMob, with Unity Ads bidding through mediation)
  *   bb.adForceTest=true  use Google's test ads in a release build too (debug builds always do) */
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-val adsEnabled = (localProps.getProperty("bb.adsEnabled") ?: "false").trim().toBoolean()
+val adsEnabled = (localProps.getProperty("bb.adsEnabled") ?: "true").trim().toBoolean()
 val adForceTest = (localProps.getProperty("bb.adForceTest") ?: "false").trim().toBoolean()
 
 val syncWebGame = tasks.register<SyncWebGame>("syncWebGame") {
@@ -109,10 +109,17 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.webkit:webkit:1.11.0")
-    // AdMob (interstitial + rewarded interstitial) and UMP consent, same versions as Raptor Rush.
-    // Only in a build made with bb.adsEnabled=true (see above).
+    // AdMob (interstitial + rewarded interstitial) and UMP consent. Left out of a build made with
+    // bb.adsEnabled=false (see above).
     if (adsEnabled) {
-        implementation("com.google.android.gms:play-services-ads:25.0.0")
+        // 25.5.0: the version the Unity adapter below is built against (it would pull this in anyway).
+        implementation("com.google.android.gms:play-services-ads:25.5.0")
+        // AdMob mediation, as in Dino Chess and Track Race: Unity Ads bids for the app's ad requests
+        // once it's added to a mediation group in the AdMob console, and stays idle until then. No app
+        // code needed. The adapter doesn't bring the Unity Ads SDK itself: it's added here at the
+        // version it pairs with. Keep the three versions paired when updating.
+        implementation("com.google.ads.mediation:unity:4.22.0.0")
+        implementation("com.unity3d.ads:unity-ads:4.22.0")
         implementation("com.google.android.ump:user-messaging-platform:4.0.0")
     }
 }

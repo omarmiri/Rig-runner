@@ -23,13 +23,12 @@ import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoa
  * The game's two ad moments, both asked for by the page through [bridge] (window.BoltBeatAds,
  * see web/js/ads.js):
  *
- *  - Level break: an interstitial every [AdConfig.interstitialEveryLevels] cleared levels, at most
- *    once per [AdConfig.interstitialMinIntervalSec], shown when the player presses "Next level".
- *  - Easier boss: after a lost dance-off the player can opt in to a rewarded interstitial; earning
- *    the reward lowers what that boss needs from 60% to [AdConfig.easyPassPercent].
+ *  - Level break: an interstitial every [AdConfig.interstitialEveryLevels] cleared levels (2 unless
+ *    Supabase says otherwise), shown when the player presses "Next level".
+ *  - Skip the boss: after a lost dance-off the player can opt in to a rewarded interstitial; earning
+ *    the reward counts that boss as beaten and opens the dock.
  *
- * OFF for now: BuildConfig.ADS_ENABLED is false unless `bb.adsEnabled=true` is in local.properties.
- * While off, the SDK is never started, no consent form shows, and the page carries straight on.
+ * Unity Ads bids for both through AdMob mediation (the adapter is a Gradle dependency; no code here).
  * Debug builds always use Google's test ad units.
  */
 class AdManager(private val activity: Activity, private val webView: () -> WebView?) {
@@ -172,7 +171,6 @@ class AdManager(private val activity: Activity, private val webView: () -> WebVi
         @JavascriptInterface fun levelBreak(levelsCleared: Int): Boolean = this@AdManager.levelBreak()
         @JavascriptInterface fun rewardedReady(): Boolean = on && !showing && rewarded != null
         @JavascriptInterface fun showRewarded(): Boolean = this@AdManager.showRewarded()
-        @JavascriptInterface fun easyPassPercent(): Int = config.easyPassPercent
     }
 
     companion object {
