@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pack the web/ folder into one self-contained HTML file (CSS, scripts and images inlined).
+"""Pack the web/ folder into one self-contained HTML file (CSS, scripts, images and video skies inlined).
 
 Usage:  python3 tools/build-single.py [output.html] [--fragment]     (default: dist/bolt-beat.html)
         --fragment  leave out the <html>/<head>/<body> wrapper, for hosts that add their own
@@ -23,11 +23,30 @@ def data_uri(match):
 
 html = read("index.html")
 html = re.sub(r'<link rel="stylesheet" href="(css/[^"]+)">', lambda m: "<style>\n" + read(m.group(1)) + "</style>", html)
+# Video skies are embedded once each, as base64, and turned into blob: URLs when the page loads
+# (Safari won't loop a video from a data: URI). A script's "assets/bg/x.mp4" becomes bgBlob("x.mp4").
+videos = {}
+def video_ref(match):
+    rel = match.group(1)
+    videos[rel] = None
+    return 'bgBlob("' + os.path.basename(rel) + '")'
 def inline_script(m):
     js = re.sub(r'"(assets/[^"]+\.png)"', data_uri, read(m.group(1)))
+    js = re.sub(r'"(assets/bg/[a-z0-9_-]+\.mp4)"', video_ref, js)
     return "<script>\n" + js.replace("</script", "<\\/script") + "</script>"
 html = re.sub(r'<script src="(js/[^"]+)"></script>', inline_script, html)
-assert 'src="js/' not in html and '"assets/' not in html, "something was not inlined"
+if videos:
+    blobs = ",\n".join('  "%s": "%s"' % (os.path.basename(rel), base64.b64encode(open(os.path.join(ROOT, rel), "rb").read()).decode())
+                       for rel in sorted(videos))
+    loader = ("<script>\nconst BG_B64 = {\n" + blobs + "\n};\nconst bgUrls = {};\n"
+              "function bgBlob(name) {\n"
+              "  if (!bgUrls[name]) { const s = atob(BG_B64[name]), b = new Uint8Array(s.length);\n"
+              "    for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);\n"
+              "    bgUrls[name] = URL.createObjectURL(new Blob([b], { type: \"video/mp4\" })); }\n"
+              "  return bgUrls[name];\n}\n</script>\n")
+    first = html.index("<script>\n")
+    html = html[:first] + loader + html[first:]
+assert 'src="js/' not in html and not re.search(r'"assets/[\w/.-]+"', html), "something was not inlined"
 APP_TAGS = ('rel="manifest"', 'rel="apple-touch-icon"', 'rel="icon"', 'apple-mobile-web-app', 'mobile-web-app-capable', 'name="theme-color"')
 if fragment:
     # an embedded preview can't be installed as an app: leave the app tags out
