@@ -29,15 +29,55 @@ function sizeChanged() {
 function rand(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 const farBlocks = (() => { const r = rand(7), out = []; let x = -200; while (x < 6000) { const w = 60 + r() * 140, h = 80 + r() * 220; out.push({ x, w, h, stack: r() < 0.35 ? 20 + r() * 90 : 0, lit: r() }); x += w + r() * 30; } return out; })();
 
+// ---------- video sky: a looping clip (made with tools/visko) in place of the gradient and far city ----------
+// A level opts in with `bgVideo: "assets/bg/<name>.mp4"`. Until the clip can draw (or if it fails),
+// the drawn sky is used, so the game never waits on it.
+const BG_HORIZON = 0.71;   // where the clip's skyline sits, as a fraction of its height
+const bgVid = { el: null, src: null };
+function setBgVideo(src) {
+  if ((src || null) === bgVid.src) return;
+  bgVid.src = src || null;
+  if (!src) { if (bgVid.el) { bgVid.el.pause(); bgVid.el.removeAttribute("src"); bgVid.el.load(); } return; }
+  if (!bgVid.el) {
+    const v = bgVid.el = document.createElement("video");
+    v.muted = true; v.loop = true; v.playsInline = true; v.preload = "auto";
+    v.setAttribute("muted", ""); v.setAttribute("playsinline", "");
+    v.addEventListener("error", () => { bgVid.src = null; });
+    document.addEventListener("visibilitychange", () => {
+      if (!bgVid.src) return;
+      if (document.hidden) v.pause(); else v.play().catch(() => {});
+    });
+  }
+  bgVid.el.src = src;
+  bgVid.el.play().catch(() => {});
+}
+function drawVideoSky() {
+  const v = bgVid.el;
+  if (!bgVid.src || !v || v.readyState < 2 || !v.videoWidth) return false;
+  if (v.paused && !document.hidden) v.play().catch(() => {});
+  // the clip's skyline sits just above the floor (row 10) and its top reaches the top of the view;
+  // it is wide enough to cover the view, centred, so portrait shows the middle of the scene
+  const horizon = 10 * T - 6;
+  let h = (horizon - camY) / BG_HORIZON, w = h * v.videoWidth / v.videoHeight;
+  if (w < viewW) { w = viewW; h = w * v.videoHeight / v.videoWidth; }
+  const x = camX + (viewW - w) / 2, y = horizon - h * BG_HORIZON;
+  ctx.fillStyle = "#05080f"; ctx.fillRect(camX, camY, viewW, viewH);
+  ctx.drawImage(v, x, y, w, h);
+  return true;
+}
+
 function drawBackground(bi) {
-  const th = theme, g = ctx.createLinearGradient(0, camY, 0, camY + viewH);
-  g.addColorStop(0, th.sky[0]); g.addColorStop(0.65, th.sky[1]); g.addColorStop(1, th.sky[2]);
-  ctx.fillStyle = g; ctx.fillRect(camX, camY, viewW, viewH);
+  const th = theme, video = drawVideoSky();
+  if (!video) {
+    const g = ctx.createLinearGradient(0, camY, 0, camY + viewH);
+    g.addColorStop(0, th.sky[0]); g.addColorStop(0.65, th.sky[1]); g.addColorStop(1, th.sky[2]);
+    ctx.fillStyle = g; ctx.fillRect(camX, camY, viewW, viewH);
+  }
   const base = ROWS * T - 30, px = camX * 0.25;
   const pulse = state.gameMode === "dance" && music.on ? 0.55 + 0.6 * bi.bounce : 1;
   const [gr, gg, gb] = th.glow;
   ctx.fillStyle = th.far;
-  for (const b of farBlocks) {
+  if (!video) for (const b of farBlocks) {
     const x = camX + b.x - (px % 6000);
     if (x + b.w < camX - 20 || x > camX + viewW + 20) continue;
     ctx.fillRect(x, base - b.h, b.w, b.h + 40);

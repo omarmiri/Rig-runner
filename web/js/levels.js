@@ -57,6 +57,7 @@ function makeLevel(meta, list, dance) {
 const DANCE_LEVELS = [
   {
     name: "Assembly bay", bpm: 88, theme: 0, cols: 92, rivalCol: 80, goalCol: 87,
+    bgVideo: "assets/bg/steel-night.mp4",   // Visko loop (tools/visko); the drawn sky is the fallback
     rounds: [{ beats: 4, n: 3 }, { beats: 4, n: 4 }, { beats: 8, n: 5 }],
     build() {
       ground(0, 18, 10); bolt(8, 8); bolt(10, 7); bolt(12, 8);
