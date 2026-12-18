@@ -68,6 +68,7 @@ if not fragment:
     page = os.path.basename(out)
     shell = ["./", page, "manifest.webmanifest"] + ["icons/" + f for f in sorted(os.listdir(os.path.join(ROOT, "icons")))]
     sw = re.sub(r"const SHELL = \[.*?\];", "const SHELL = " + str(shell).replace("'", '"') + ";", read("sw.js"), flags=re.S)
+    sw = re.sub(r"const VIDEOS = \[.*?\];", "const VIDEOS = [];   // the single file carries its videos inside it", sw, flags=re.S)
     with open(os.path.join(dest, "sw.js"), "w", encoding="utf-8") as f:
         f.write(sw)
     print("wrote manifest.webmanifest, icons/ and sw.js next to it")
