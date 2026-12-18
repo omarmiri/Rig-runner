@@ -21,7 +21,8 @@ function restartLevel() {
   state.endless = state.mode !== "title" && state.levelIdx >= STORY_LEN;
   levelDef = state.endless ? endlessLevel(state.levelIdx) : DANCE_LEVELS[state.mode === "title" ? 0 : state.levelIdx];
   loadLevel(levelDef);
-  setBgVideo(levelDef.bgVideo, levelDef.bgHorizon);
+  theme = gradedTheme(THEMES[levelDef.theme || 0], levelDef.bgGrade);
+  setBgVideo(levelDef.bgVideo, levelDef.bgHorizon, { grade: levelDef.bgGrade, flip: levelDef.bgFlip, rate: levelDef.bgRate });
   levelEnergyStart();
   respawnAt = { x: spawn.c * T + T / 2, y: spawn.r * T };
   state.runTime = 0; state.timing = false; state.collected = 0; particles.length = 0; pops.length = 0; debris.length = 0; pl.shattered = false;

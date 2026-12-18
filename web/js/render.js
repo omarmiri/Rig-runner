@@ -33,9 +33,11 @@ const farBlocks = (() => { const r = rand(7), out = []; let x = -200; while (x <
 // A level opts in with `bgVideo: "assets/bg/<name>.mp4"`. Until the clip can draw (or if it fails),
 // the drawn sky is used, so the game never waits on it.
 const BG_HORIZON = 0.71;   // default: where a clip's skyline sits, as a fraction of its height (a level can set bgHorizon)
-const bgVid = { el: null, src: null, horizon: BG_HORIZON };
-function setBgVideo(src, horizon) {
+const bgVid = { el: null, src: null, horizon: BG_HORIZON, grade: null, flip: false, rate: 1 };
+function setBgVideo(src, horizon, look = {}) {
   bgVid.horizon = horizon || BG_HORIZON;
+  bgVid.grade = (look.grade && GRADES[look.grade]) || null; bgVid.flip = !!look.flip; bgVid.rate = look.rate || 1;
+  if (bgVid.el) bgVid.el.playbackRate = bgVid.rate;
   if ((src || null) === bgVid.src) return;
   bgVid.src = src || null;
   if (!src) { if (bgVid.el) { bgVid.el.pause(); bgVid.el.removeAttribute("src"); bgVid.el.load(); } return; }
@@ -44,6 +46,7 @@ function setBgVideo(src, horizon) {
     v.muted = true; v.loop = true; v.playsInline = true; v.preload = "auto";
     v.setAttribute("muted", ""); v.setAttribute("playsinline", "");
     v.addEventListener("error", () => { bgVid.src = null; });
+    v.addEventListener("loadedmetadata", () => { v.playbackRate = bgVid.rate; });
     document.addEventListener("visibilitychange", () => {
       if (!bgVid.src) return;
       if (document.hidden) v.pause(); else v.play().catch(() => {});
@@ -64,8 +67,64 @@ function drawVideoSky() {
   if (w < viewW) { w = viewW; h = w * v.videoHeight / v.videoWidth; }
   const x = camX + (viewW - w) / 2, y = horizon - h * hz;
   ctx.fillStyle = "#05080f"; ctx.fillRect(camX, camY, viewW, viewH);
-  ctx.drawImage(v, x, y, w, h);
+  if (bgVid.flip) { ctx.save(); ctx.translate(2 * x + w, 0); ctx.scale(-1, 1); ctx.drawImage(v, x, y, w, h); ctx.restore(); }
+  else ctx.drawImage(v, x, y, w, h);
+  const g = bgVid.grade;
+  if (g) {
+    // light and shading over the clip only (tiles, props and robots are drawn after this)
+    ctx.save();
+    ctx.globalCompositeOperation = "color"; ctx.globalAlpha = g.amt;
+    ctx.fillStyle = g.tint; ctx.fillRect(camX, camY, viewW, viewH);
+    ctx.globalAlpha = 1;
+    if (g.glowAmt) {
+      ctx.globalCompositeOperation = "screen";
+      const lg = ctx.createLinearGradient(0, horizon, 0, horizon - (horizon - camY) * 0.6);
+      lg.addColorStop(0, hexA(g.glow, g.glowAmt)); lg.addColorStop(1, hexA(g.glow, 0));
+      ctx.fillStyle = lg; ctx.fillRect(camX, camY, viewW, horizon - camY);
+    }
+    if (g.shade) {
+      ctx.globalCompositeOperation = "source-over";
+      const sg = ctx.createLinearGradient(0, camY, 0, horizon);
+      sg.addColorStop(0, `rgba(0,0,0,${g.shade})`); sg.addColorStop(0.7, "rgba(0,0,0,0)");
+      ctx.fillStyle = sg; ctx.fillRect(camX, camY, viewW, horizon - camY);
+    }
+    ctx.restore();
+  }
   return true;
+}
+
+// ---------- colour grading for the platform kit (the same "color" blend the sky gets, in JS) ----------
+const hexA = (hex, a) => { const [r, g, b] = parseCol(hex); return `rgba(${r},${g},${b},${a})`; };
+function parseCol(c) {
+  if (c[0] === "#") { const n = parseInt(c.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255, 1]; }
+  const m = c.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1];
+}
+// W3C "color" blend: the tint's hue and saturation at the base colour's luminance
+const lum = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b;
+function setLum(c, l) {
+  const d = l - lum(...c), o = c.map(v => v + d), L = lum(...o), n = Math.min(...o), x = Math.max(...o);
+  return o.map(v => n < 0 ? L + (v - L) * L / (L - n) : x > 255 ? L + (v - L) * (255 - L) / (x - L) : v);
+}
+function gradeCol(col, tint, amt) {
+  const [r, g, b, a] = parseCol(col), t = parseCol(tint), o = setLum(t.slice(0, 3), lum(r, g, b));
+  const m = [r, g, b].map((v, i) => Math.round(Math.max(0, Math.min(255, v + (o[i] - v) * amt))));
+  return a < 1 ? `rgba(${m[0]},${m[1]},${m[2]},${a})` : "#" + ((1 << 24) | (m[0] << 16) | (m[1] << 8) | m[2]).toString(16).slice(1);
+}
+// A theme with its kit, lasers and glow pulled toward a grade; girders keep their orange.
+const gradedCache = new Map();
+function gradedTheme(base, gradeName) {
+  const g = gradeName && GRADES[gradeName];
+  if (!g) return base;
+  const key = THEMES.indexOf(base) + ":" + gradeName;
+  if (gradedCache.has(key)) return gradedCache.get(key);
+  const k = 0.75 * g.amt, kit = {};
+  for (const n in base.kit) kit[n] = n === "girder" || n === "girderDark" ? base.kit[n] : gradeCol(base.kit[n], g.tint, k);
+  kit.edge = hexA(g.glow, 0.6);
+  const gl = parseCol(g.glow);
+  const t = Object.assign({}, base, { kit, glow: gl.slice(0, 3), laser: base.laser.map(c => gradeCol(c, g.tint, 0.5)),
+    sky: base.sky.map(c => gradeCol(c, g.tint, g.amt)), far: gradeCol(base.far, g.tint, g.amt) });
+  gradedCache.set(key, t);
+  return t;
 }
 
 function drawBackground(bi) {

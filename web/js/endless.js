@@ -110,6 +110,7 @@ function endlessLevel(i) {
   }
   if (!def) def = makeLevel({ name: `Sector ${endlessOf(i) + 1}`, theme: i % THEMES.length }, ["rest", "rest", "rest"], dance);
   def.tries = tries; def.genMs = performance.now() - t0;
+  endlessBackdrop(def, i);
   if (dance) { const spec = endlessBossSpec(i); def.bossSpec = spec; def.rivalChar = buildEndlessBoss(spec); def.bpm = Math.min(118, Math.round(88 + 1.5 * i)); def.rounds = endlessRounds(i); def.signature = endlessSignature(i, def.rounds); }
   state.endCache = { i, def };
   return def;

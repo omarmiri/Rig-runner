@@ -47,6 +47,43 @@ const THEMES = [
 ];
 
 
+// ---------- video skies and colour grades ----------
+// The Visko clips (tools/visko). A level names one with bgVideo/bgHorizon; endless levels pick one.
+const BG_CLIPS = [
+  { theme: 0, src: "assets/bg/steel-night.mp4", horizon: 0.71 },
+  { theme: 1, src: "assets/bg/furnace.mp4", horizon: 0.71 },
+  { theme: 2, src: "assets/bg/midnight.mp4", horizon: 0.88 },
+  { theme: 3, src: "assets/bg/toxic.mp4", horizon: 0.78 },
+];
+// Grades restyle a clip without regenerating it, drawn over the video each frame:
+//   tint/amt  recolour (keeps each pixel's brightness, takes the tint's hue and saturation)
+//   glow/glowAmt  a coloured light rising from the horizon
+//   shade     darkens the top of the sky (0-1)
+// The platform kit is tinted the same way (at kitAmt) so the level matches its sky.
+const GRADES = {
+  dawn:   { tint: "#ff8f6b", amt: 0.38, glow: "#ffb070", glowAmt: 0.32, shade: 0.1 },
+  ice:    { tint: "#78d6ff", amt: 0.55, glow: "#bff0ff", glowAmt: 0.18, shade: 0.2 },
+  violet: { tint: "#9a6bff", amt: 0.6, glow: "#ff6bd6", glowAmt: 0.2, shade: 0.2 },
+  acid:   { tint: "#b6ff3c", amt: 0.5, glow: "#d8ff6b", glowAmt: 0.22, shade: 0.25 },
+  blood:  { tint: "#ff2a44", amt: 0.6, glow: "#ff5a3c", glowAmt: 0.25, shade: 0.3 },
+  gold:   { tint: "#ffc23c", amt: 0.5, glow: "#ffe08a", glowAmt: 0.28, shade: 0.15 },
+  teal:   { tint: "#2fe0c0", amt: 0.55, glow: "#7fffe6", glowAmt: 0.2, shade: 0.2 },
+  ash:    { tint: "#aeb8c4", amt: 0.75, glow: "#ffffff", glowAmt: 0.1, shade: 0.3 },
+  storm:  { tint: "#5a7cff", amt: 0.45, glow: "#9fb4ff", glowAmt: 0.12, shade: 0.45 },
+  ember:  { tint: "#ff7a1a", amt: 0.5, glow: "#ffcf5a", glowAmt: 0.3, shade: 0.2 },
+};
+// An endless sector's look, from the run seed: a clip, a grade, maybe mirrored, a slightly different pace.
+function endlessBackdrop(def, i) {
+  const R = rng32(hashSeed(state.runSeed, i, 23)), clip = BG_CLIPS[Math.floor(R() * BG_CLIPS.length)];
+  const names = Object.keys(GRADES);
+  def.theme = clip.theme; def.bgVideo = clip.src; def.bgHorizon = clip.horizon;
+  def.bgGrade = R() < 0.15 ? null : names[Math.floor(R() * names.length)];   // now and then, the clip as made
+  def.bgFlip = R() < 0.5; def.bgRate = 0.8 + R() * 0.35;
+}
+
+// A story level's backdrop: one of the clips, restyled. clip = index into BG_CLIPS.
+const bgLook = (clip, grade, flip = false) => ({ bgVideo: BG_CLIPS[clip].src, bgHorizon: BG_CLIPS[clip].horizon, bgGrade: grade, bgFlip: flip });
+
 // Reusable course sections. Each starts and ends on ground at row 10; widths are fixed so a level's size is known up front.
 // Every rise is at most 3 tiles and every gap at most 3 tiles, so all five robots can clear them.
 const SEG = {
@@ -127,15 +164,15 @@ const DANCE_LEVELS = [
       block(109, 110, 0, 9);
     },
   },
-  makeLevel({ name: "Cooling towers", bpm: 100, theme: 3, rounds: [{ beats: 4, n: 4 }, { beats: 8, n: 6 }, { beats: 8, n: 7, eighths: true }] },
+  makeLevel({ name: "Cooling towers", bpm: 100, theme: 3, bgVideo: "assets/bg/toxic.mp4", bgHorizon: 0.78, rounds: [{ beats: 4, n: 4 }, { beats: 8, n: 6 }, { beats: 8, n: 7, eighths: true }] },
     ["stones", "spikeRun", "rest", "girderPit", "spikeHop", "rest", "pillars"], true),
   // hybrid boss levels
-  makeLevel({ name: "Scrap yard", theme: 1, boss: "bruiser" }, ["step", "spikeHop", "rest", "stones", "spikeRun", "rest", "tower"], true),
-  makeLevel({ name: "Launch pad", theme: 2, boss: "rocketbrute" }, ["highRoad", "rest", "girderPit", "stairs", "rest", "spikeField"], true),
-  makeLevel({ name: "Catwalks", theme: 3, boss: "stilts" }, ["girderPit", "highRoad", "rest", "pillars", "rest", "spikeHop", "stones"], true),
-  makeLevel({ name: "The vault", theme: 0, boss: "goldrunner" }, ["stairs", "spikeField", "rest", "tower", "pillars", "rest", "spikeRun", "highRoad"], true),
-  makeLevel({ name: "The hive", theme: 4, boss: "bughead" }, ["pillars", "stones", "rest", "spikeHop", "girderPit", "rest", "spikeField", "tower"], true),
-  makeLevel({ name: "Tank pit", theme: 1, boss: "spidertank" }, ["spikeRun", "highRoad", "rest", "girderPit", "pillars", "rest", "spikeHop", "stones", "spikeField"], true),
+  makeLevel({ name: "Scrap yard", theme: 1, boss: "bruiser", ...bgLook(1, "ash", true) }, ["step", "spikeHop", "rest", "stones", "spikeRun", "rest", "tower"], true),
+  makeLevel({ name: "Launch pad", theme: 2, boss: "rocketbrute", ...bgLook(2, "dawn", true) }, ["highRoad", "rest", "girderPit", "stairs", "rest", "spikeField"], true),
+  makeLevel({ name: "Catwalks", theme: 3, boss: "stilts", ...bgLook(3, "teal", true) }, ["girderPit", "highRoad", "rest", "pillars", "rest", "spikeHop", "stones"], true),
+  makeLevel({ name: "The vault", theme: 0, boss: "goldrunner", ...bgLook(0, "gold", true) }, ["stairs", "spikeField", "rest", "tower", "pillars", "rest", "spikeRun", "highRoad"], true),
+  makeLevel({ name: "The hive", theme: 4, boss: "bughead", ...bgLook(3, "violet") }, ["pillars", "stones", "rest", "spikeHop", "girderPit", "rest", "spikeField", "tower"], true),
+  makeLevel({ name: "Tank pit", theme: 1, boss: "spidertank", ...bgLook(1, "blood") }, ["spikeRun", "highRoad", "rest", "girderPit", "pillars", "rest", "spikeHop", "stones", "spikeField"], true),
   // final: your dark clone
   makeLevel({ name: "Core reactor", theme: 4, clone: true }, ["highRoad", "spikeHop", "rest", "pillars", "spikeField", "rest", "girderPit", "tower"], true),
 ];
