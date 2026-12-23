@@ -119,16 +119,22 @@ function pauseGame() {
   state.paused = true; music.stop();
   for (const k in input) input[k] = false;
   document.getElementById("pauseWhere").textContent = `${state.endless ? "Endless · " : ""}Level ${state.levelIdx + 1} · ${levelDef.name}`;
-  document.getElementById("pauseNote").textContent = battle && battle.started && !battle.outcome
-    ? "The dance-off restarts from its countdown when you resume." : "Everything is frozen until you resume.";
+  refreshPause();
   titleCard.hidden = true; winCard.hidden = true; pauseCard.hidden = false; panel.hidden = false;
   document.body.classList.add("menu");
   document.getElementById("resumeBtn").focus({ preventScroll: true });
 }
+// The pause card's text, and whether it offers to recalibrate (timing.js; not when a warm-up is coming anyway).
+function refreshPause() {
+  document.getElementById("pauseTitle").textContent = timing.note ? "Sound output changed" : "Paused";
+  document.getElementById("pauseNote").textContent = timing.note || (battle && battle.started && !battle.outcome
+    ? "The dance-off restarts from its countdown when you resume." : "Everything is frozen until you resume.");
+  document.getElementById("recalBtn").hidden = timing.wantsWarmup();
+}
 // Landscape only: turning a touch device upright pauses play (style.css shows the "turn sideways" screen).
 const portraitMq = matchMedia("(orientation: portrait) and (pointer: coarse)");
 portraitMq.addEventListener("change", e => { if (e.matches) pauseGame(); });
-function closePause() { state.paused = false; pauseCard.hidden = true; panel.hidden = true; document.body.classList.remove("menu"); }
+function closePause() { state.paused = false; timing.note = ""; pauseCard.hidden = true; panel.hidden = true; document.body.classList.remove("menu"); }
 function resumeGame() {
   if (!state.paused) return;
   closePause();
@@ -140,11 +146,17 @@ function resumeGame() {
 }
 document.getElementById("pauseBtn").addEventListener("click", () => pauseGame());
 document.getElementById("resumeBtn").addEventListener("click", () => resumeGame());
+document.getElementById("recalBtn").addEventListener("click", () => {
+  timing.recalibrate();
+  const now = battle && !battle.outcome;   // a dance-off in progress restarts, with the tap-along first
+  resumeGame();
+  if (!now) banner = { text: "Recalibration set", sub: "Your next dance-off opens with a tap-along", until: state.time + 2.6 };
+});
 document.getElementById("restartBtn").addEventListener("click", () => { closePause(); startLevel(); });
 document.getElementById("quitBtn").addEventListener("click", () => { closePause(); showHome(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) pauseGame(); });
 function showTitle() {
-  state.paused = false; pauseCard.hidden = true;
+  state.paused = false; timing.note = ""; pauseCard.hidden = true;
   state.mode = "title"; titleCard.hidden = false; winCard.hidden = true; panel.hidden = false; document.body.classList.add("menu");
   battle = null; document.body.classList.remove("battling"); homeEl.hidden = true;
   state.levelIdx = 0; restartLevel(); refreshContinue(); setStep(1);

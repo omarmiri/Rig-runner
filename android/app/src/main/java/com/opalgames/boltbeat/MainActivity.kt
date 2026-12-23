@@ -35,6 +35,8 @@ import androidx.webkit.WebViewAssetLoader
  *  - the back button drives the game (pause, resume, back to the home screen) and only exits
  *    from the home screen, with "press back again";
  *  - leaving the app pauses the run and silences the music;
+ *  - connecting or dropping headphones, a car or a speaker is reported to the page, so dance-off
+ *    timing follows the sound;
  *  - controllers are read here and handed to the page as a standard Gamepad API pad
  *    (the WebView does not pass them through itself), with rumble back to the controller;
  *  - a crashed or killed WebView renderer is replaced instead of taking the app down;
@@ -46,6 +48,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var assetLoader: WebViewAssetLoader
     private lateinit var adManager: AdManager
+    private lateinit var audioRoute: AudioRouteBridge
     private var lastBackPress = 0L
     private val rendererDeaths = ArrayDeque<Long>()
 
@@ -69,8 +72,12 @@ class MainActivity : AppCompatActivity() {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
         adManager = AdManager(this) { if (::webView.isInitialized) webView else null }
+        audioRoute = AudioRouteBridge(this) {
+            if (::webView.isInitialized) webView.evaluateJavascript("window.bbAudioChanged && window.bbAudioChanged();", null)
+        }
         createWebView()
         adManager.start()
+        audioRoute.start()
 
         getSystemService(InputManager::class.java)?.registerInputDeviceListener(padDeviceListener, null)
 
@@ -114,7 +121,7 @@ class MainActivity : AppCompatActivity() {
         // window.BoltBeatAds: level breaks and the skip-the-boss reward (web/js/ads.js).
         webView.addJavascriptInterface(adManager.bridge, "BoltBeatAds")
         // window.BoltBeatAudio: which output is playing, so dance-off timing is kept per output.
-        webView.addJavascriptInterface(AudioRouteBridge(this), "BoltBeatAudio")
+        webView.addJavascriptInterface(audioRoute, "BoltBeatAudio")
         // window.BoltBeatPad: controller rumble, behind the shim pad's vibrationActuator.
         webView.addJavascriptInterface(PadRumbleBridge(), "BoltBeatPad")
         root.addView(webView)
@@ -199,6 +206,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        audioRoute.stop()
         getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(padDeviceListener)
         if (::webView.isInitialized) {
             root.removeView(webView)

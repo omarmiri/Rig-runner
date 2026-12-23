@@ -82,6 +82,11 @@ body.menu .hud { visibility: hidden; }
 .card.pause { width: min(24rem, 100%); }
 .card .pause-actions { flex-direction: column; align-items: flex-start; }
 .card .pause-actions .btn { text-align: center; }
+/* sideways phones: two buttons a row, so the whole card fits on one screen */
+@media (max-height: 540px) {
+  .card.pause { width: min(32rem, 100%); }
+  .card .pause-actions { flex-flow: row wrap; }
+}
 .card .btn.danger { background: transparent; color: #ff7a85; border: 1px solid rgba(255, 94, 108, 0.6); }
 .hud .keys { font-size: 12px; color: var(--dim); letter-spacing: 0.06em; }
 body.battling .hud .keys { visibility: hidden; }
@@ -252,10 +257,11 @@ body.menu .touch, body.using-pad .touch { display: none !important; }
   <div class="card" id="winCard" hidden></div>
   <div class="card pause" id="pauseCard" hidden>
     <span class="eyebrow" id="pauseWhere">Level 1</span>
-    <h1>Paused</h1>
+    <h1 id="pauseTitle">Paused</h1>
     <p id="pauseNote">Your progress in this level is kept while paused.</p>
     <div class="actions pause-actions">
       <button class="btn" id="resumeBtn" type="button">Resume</button>
+      <button class="btn ghost" id="recalBtn" type="button">Recalibrate</button>
       <button class="btn ghost" id="restartBtn" type="button">Restart level</button>
       <button class="btn danger" id="quitBtn" type="button">Quit to menu</button>
     </div>
@@ -1852,6 +1858,7 @@ function appHidden() {
 }
 function appShown() {
   if (audio.ctx && audio.ctx.state === "suspended" && !audio.muted) audio.ctx.resume().catch(() => {});
+  timing.checkOutput();   // headphones or a car may have connected meanwhile
 }
 window.bbAppHidden = appHidden; window.bbAppShown = appShown;
 document.addEventListener("visibilitychange", () => { if (document.hidden) appHidden(); else appShown(); });
@@ -1978,16 +1985,22 @@ function pauseGame() {
   state.paused = true; music.stop();
   for (const k in input) input[k] = false;
   document.getElementById("pauseWhere").textContent = `${state.endless ? "Endless · " : ""}Level ${state.levelIdx + 1} · ${levelDef.name}`;
-  document.getElementById("pauseNote").textContent = battle && battle.started && !battle.outcome
-    ? "The dance-off restarts from its countdown when you resume." : "Everything is frozen until you resume.";
+  refreshPause();
   titleCard.hidden = true; winCard.hidden = true; pauseCard.hidden = false; panel.hidden = false;
   document.body.classList.add("menu");
   document.getElementById("resumeBtn").focus({ preventScroll: true });
 }
+// The pause card's text, and whether it offers to recalibrate (timing.js; not when a warm-up is coming anyway).
+function refreshPause() {
+  document.getElementById("pauseTitle").textContent = timing.note ? "Sound output changed" : "Paused";
+  document.getElementById("pauseNote").textContent = timing.note || (battle && battle.started && !battle.outcome
+    ? "The dance-off restarts from its countdown when you resume." : "Everything is frozen until you resume.");
+  document.getElementById("recalBtn").hidden = timing.wantsWarmup();
+}
 // Landscape only: turning a touch device upright pauses play (style.css shows the "turn sideways" screen).
 const portraitMq = matchMedia("(orientation: portrait) and (pointer: coarse)");
 portraitMq.addEventListener("change", e => { if (e.matches) pauseGame(); });
-function closePause() { state.paused = false; pauseCard.hidden = true; panel.hidden = true; document.body.classList.remove("menu"); }
+function closePause() { state.paused = false; timing.note = ""; pauseCard.hidden = true; panel.hidden = true; document.body.classList.remove("menu"); }
 function resumeGame() {
   if (!state.paused) return;
   closePause();
@@ -1999,11 +2012,17 @@ function resumeGame() {
 }
 document.getElementById("pauseBtn").addEventListener("click", () => pauseGame());
 document.getElementById("resumeBtn").addEventListener("click", () => resumeGame());
+document.getElementById("recalBtn").addEventListener("click", () => {
+  timing.recalibrate();
+  const now = battle && !battle.outcome;   // a dance-off in progress restarts, with the tap-along first
+  resumeGame();
+  if (!now) banner = { text: "Recalibration set", sub: "Your next dance-off opens with a tap-along", until: state.time + 2.6 };
+});
 document.getElementById("restartBtn").addEventListener("click", () => { closePause(); startLevel(); });
 document.getElementById("quitBtn").addEventListener("click", () => { closePause(); showHome(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) pauseGame(); });
 function showTitle() {
-  state.paused = false; pauseCard.hidden = true;
+  state.paused = false; timing.note = ""; pauseCard.hidden = true;
   state.mode = "title"; titleCard.hidden = false; winCard.hidden = true; panel.hidden = false; document.body.classList.add("menu");
   battle = null; document.body.classList.remove("battling"); homeEl.hidden = true;
   state.levelIdx = 0; restartLevel(); refreshContinue(); setStep(1);
@@ -2250,20 +2269,56 @@ window.bbAdClosed = (kind, earned) => ads.closed(kind, !!earned);
 // Phones often report it wrong, and Bluetooth headphones add 150-250 ms on top, so the game also
 // keeps its own offset: measured by a short tap-along warm-up (level 1's dance-off, and the first
 // dance-off on any new audio output), then nudged after every dance-off from where the player's
-// hits actually land. In the Android app the offset is kept per output (speaker, wired, Bluetooth,
-// USB) via window.BoltBeatAudio; on the website there is one.
+// hits actually land.
+//
+// In the Android app the offset is kept per output (speaker, wired, each Bluetooth device by name...)
+// via window.BoltBeatAudio, and a change of output mid-game pauses with the choice to recalibrate.
+// A browser won't say which output is playing, so the website has one offset. It pauses and offers the
+// same when the browser reports a device change (not all do); "Recalibrate" on the pause and
+// "Out-danced" cards covers the rest.
 "use strict";
 const WARM_COUNT = 4, WARM_TAPS = 10;     // a 4-beat count-in, then 10 beats to tap along to
 const WARM_SKIP = 2;                       // the first taps are the player finding the beat: not measured
 // Sound can only ever arrive LATE, so a measurement that says "early" is the player tapping early,
 // not the device: the offset never goes below this (a little slack for a browser that over-reports
 // its own latency). Without the floor, rushing the warm-up made early taps count as on time.
-const OFFSET_MIN = -0.03, OFFSET_MAX = 0.4;
-const WARM_MAX_SPREAD = 0.06;              // taps scattered wider than this (median deviation) aren't a measurement
+const OFFSET_MIN = -0.03, OFFSET_MAX = 0.45;
+const WARM_MAX_SPREAD = 0.06;              // taps scattered wider than this (median deviation) aren't a measurement; most must also be near the middle
 const timing = {
   sessionLevel1: false,                   // level 1's warm-up already ran this session
-  route() { try { return (window.BoltBeatAudio && window.BoltBeatAudio.route()) || "default"; } catch (e) { return "default"; } },
-  key() { return "rigrunner.timing." + this.route(); },
+  recal: false,                           // the player asked for the warm-up again
+  out: null,                              // the output in use: { type, name }. Only checkOutput() changes it,
+                                          // so a dance-off is judged and saved under one output throughout
+  note: "",                               // what changed, for the pause card
+  readOutput() {
+    try { const o = JSON.parse(window.BoltBeatAudio.output()); if (o && o.type) return { type: o.type, name: o.name || "" }; } catch (e) {}
+    return { type: "default", name: "" };
+  },
+  // Two Bluetooth devices can be 200 ms apart, so those go by name. The rest is one of each per phone.
+  named(o) { return (o.type === "bluetooth" || o.type === "usb") && o.name; },
+  key(o = this.out || (this.out = this.readOutput())) {
+    return "rigrunner.timing." + o.type + (this.named(o) ? ":" + o.name : "");
+  },
+  label(o = this.out) {
+    return this.named(o) ||
+      { speaker: "the phone speaker", wired: "wired headphones", bluetooth: "Bluetooth", usb: "USB audio", hdmi: "HDMI", cast: "the car or cast device", line: "the line-out" }[o.type] || "this output";
+  },
+  // Has the sound moved somewhere else? Mid-run that pauses the game: the pause card says where the
+  // sound went and offers to recalibrate, and resuming restarts a dance-off with the right timing.
+  checkOutput() {
+    const was = this.key(), o = this.readOutput();
+    if (this.key(o) === was) return;
+    this.out = o; this.recal = false;
+    this.changed(this.calibrated()
+      ? `Sound is now on ${this.label()}. Its saved timing is loaded${this.wantsWarmup() ? "" : "; recalibrate if the beat feels off"}.`
+      : `Sound is now on ${this.label()}, which needs its own timing. The ${battle && !battle.outcome ? "" : "next "}dance-off opens with a quick tap-along to match it.`);
+  },
+  changed(note) {
+    if (state.mode !== "play") return;    // on a menu there is nothing to interrupt; the next dance-off picks it up
+    this.note = note;
+    if (state.paused) refreshPause(); else pauseGame();
+  },
+  recalibrate() { this.recal = true; },
   load() {
     try { const v = JSON.parse(localStorage.getItem(this.key())); if (v && typeof v.offset === "number") return v; } catch (e) {}
     return null;
@@ -2277,14 +2332,33 @@ const timing = {
     return offset;
   },
   // Does this dance-off open with the tap-along warm-up?
-  wantsWarmup() { return !this.calibrated() || (state.levelIdx === 0 && !state.endless && !this.sessionLevel1); },
+  wantsWarmup() { return this.recal || !this.calibrated() || (state.levelIdx === 0 && !state.endless && !this.sessionLevel1); },
   median(a) { const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; },
+  // One warm-up tap, t seconds after the dance-off's start: the beat it belongs to and how far off it is.
+  // Counted from where the previous tap landed, not from the nearest beat: with the sound half a beat
+  // late, "nearest" would flip between two beats from one tap to the next.
+  tap(taps, t, bl) {
+    const last = taps.length ? taps[taps.length - 1].d : 0, k = Math.round((t - last) / bl);
+    if (k < WARM_COUNT || k >= WARM_COUNT + WARM_TAPS || taps.some(x => x.k === k)) return false;
+    taps.push({ k, d: t - k * bl });
+    return true;
+  },
+  // Every click sounds the same, so taps only give the delay to within a whole beat: 0.35 s late looks
+  // like 0.25 s early. Late is the likely one (cars and TVs), so take the reading up to OFFSET_MAX,
+  // but keep at least 0.1 s of "early" for players who rush.
+  resolve(offset, bl) {
+    const lo = -Math.max(0.1, bl - OFFSET_MAX);
+    return lo + (((offset - lo) % bl) + bl) % bl;
+  },
   // The warm-up's verdict: the delay to add, or why there isn't one.
-  measure(taps) {
-    const use = taps.slice().sort((a, b) => a.k - b.k).slice(WARM_SKIP).map(t => t.d);
+  measure(taps, bl) {
+    let use = taps.slice().sort((a, b) => a.k - b.k).slice(WARM_SKIP).map(t => t.d);
     if (use.length < 5) return { ok: false, why: "few" };
+    const mid = this.median(use);
+    use = use.map(d => d - Math.round((d - mid) / bl) * bl);
     const med = this.median(use), spread = this.median(use.map(d => Math.abs(d - med)));
-    if (spread > WARM_MAX_SPREAD) return { ok: false, why: "spread" };
+    const agree = use.filter(d => Math.abs(d - med) <= WARM_MAX_SPREAD * 1.7).length / use.length;
+    if (spread > WARM_MAX_SPREAD || agree < 0.75) return { ok: false, why: "spread" };
     return { ok: true, delay: med };
   },
   // After a dance-off: move part of the way toward where the player's good hits landed
@@ -2297,6 +2371,13 @@ const timing = {
     this.save(this.offset() + Math.max(-0.05, Math.min(0.05, m * 0.6)));
   },
 };
+// The Android app calls this when an output is connected or dropped (AudioRouteBridge.kt).
+window.bbAudioChanged = () => timing.checkOutput();
+// The browser's version can't say what changed, so it only offers.
+if (!window.BoltBeatAudio && navigator.mediaDevices && navigator.mediaDevices.addEventListener)
+  navigator.mediaDevices.addEventListener("devicechange", () => {
+    if (!timing.wantsWarmup()) timing.changed("An audio device was connected or removed. If your sound moved, recalibrate so dance-offs stay on the beat.");
+  });
 </script>
 <script>
 // Bolt Beats · Dance battle rules: routines, timing, scoring, boss skills.
@@ -2372,10 +2453,12 @@ function makeRound(spec, opts = {}) {
   return r;
 }
 function startBattle() {
+  timing.checkOutput();
+  if (state.paused) return;      // the sound moved: the pause card says so, and the dance-off starts after it
   const lead = 1.2;
   const B = { rival, pass: PASS, started: false, start: music.nextBar(music.now(), lead), lat: music.lat() + timing.offset(), rounds: [], score: 0, max: 0, outcome: null, done: false, countSched: false };
   let cur = 4;
-  // tap-along warm-up (see timing.js): beats 0-3 count in, 4-11 tap on every beat, 12-15 get ready
+  // tap-along warm-up (see timing.js): 4 beats count in, 10 to tap along to, 4 to get ready
   B.warm = timing.wantsWarmup();
   if (B.warm) { B.warmTaps = []; cur = WARM_COUNT + WARM_TAPS + 4; }
   B.deltas = [];                 // where on-target hits land, to fine-tune the timing afterwards
@@ -2419,12 +2502,8 @@ function battleInput(move, at) {
   const hx = pl.x + ch.W / 2, hy = pl.y - 20;
   if (move === "act") burst(hx + 20, pl.y + ch.H * 0.35, 10, "#ffffff", 200, 20);
   if (B.warm && !B.warmDone) {
-    // warm-up: any move counts; note how far from the nearest beat it landed
-    const k = Math.round((now - B.start) / bl);
-    if (k >= WARM_COUNT && k < WARM_COUNT + WARM_TAPS && !B.warmTaps.some(t => t.k === k)) {
-      const d = now - (B.start + k * bl);
-      if (Math.abs(d) < bl * 0.45) { B.warmTaps.push({ k, d }); pop(hx, hy, "✓", "#6fe0a0", 20); }
-    }
+    // warm-up: any move counts
+    if (timing.tap(B.warmTaps, now - B.start, bl)) pop(hx, hy, "✓", "#6fe0a0", 20);
     music.move(music.now(), move, 0.3);
     return;
   }
@@ -2485,12 +2564,15 @@ function updateBattle(dt) {
   }
   if (B.warm && !B.warmDone && b >= WARM_COUNT + WARM_TAPS + 0.6) {
     B.warmDone = true;
-    const res = timing.measure(B.warmTaps);
+    const res = timing.measure(B.warmTaps, bl);
     B.warmOk = res.ok;
     if (res.ok) {
       // applies from round 1 on (saving clamps it: see OFFSET_MIN in timing.js)
-      const before = timing.offset(), after = timing.save(before + res.delay);
-      B.lat += after - before;
+      // The browser's own figure is read again: just after a switch of output it can still be settling,
+      // and only the total (what the taps measured) is known to be right.
+      const lat = music.lat();
+      B.lat = lat + timing.save(timing.resolve(B.lat + res.delay - lat, bl));
+      timing.recal = false;
       if (state.levelIdx === 0) timing.sessionLevel1 = true;
     } else {
       // nothing saved: a device never calibrated gets the warm-up again at its next dance-off
@@ -2520,8 +2602,9 @@ function updateBattle(dt) {
       if (loseEnergy(ENERGY.battle, pl.x + ch.W / 2, pl.y)) { gameOver(); return; }
       showCard(`<span class="eyebrow neon">Level ${state.levelIdx + 1} · ${levelDef.name}</span><h1>Out-danced</h1>
         <p>${rival.ch.name} kept the dock and shook you to pieces: <b>-${ENERGY.battle} energy</b> (${state.energy} left, and the bolts went back into the level). You hit ${acc}% of the moves; you need ${Math.round(B.pass * 100)}% to win.</p>
-        <div class="actions"><button class="btn" data-act="primary" type="button">Battle again</button>${ads.rewardReady() ? `<button class="btn reward" data-act="reward" type="button">Watch an ad · skip this boss</button>` : ""}${state.endless ? `<button class="btn ghost" data-act="end" type="button">End run</button>` : ""}<button class="btn ghost" data-act="menu" type="button">Menu</button></div>`,
+        <div class="actions"><button class="btn" data-act="primary" type="button">Battle again</button>${ads.rewardReady() ? `<button class="btn reward" data-act="reward" type="button">Watch an ad · skip this boss</button>` : ""}${timing.wantsWarmup() ? "" : `<button class="btn ghost" data-act="recal" type="button">Recalibrate</button>`}${state.endless ? `<button class="btn ghost" data-act="end" type="button">End run</button>` : ""}<button class="btn ghost" data-act="menu" type="button">Menu</button></div>`,
         () => { play(); battle = null; rival.dance = null; for (let i = debris.length - 1; i >= 0; i--) if (debris[i].owner === "player") debris.splice(i, 1); pl.shattered = false; pl.flash = 0.6; startBattle(); });
+      winCard.querySelector("[data-act=recal]")?.addEventListener("click", () => { timing.recalibrate(); cardPrimary(); });
       winCard.querySelector("[data-act=reward]")?.addEventListener("click", () => ads.showRewarded(skipBoss));
     }
   }
@@ -3165,15 +3248,16 @@ function drawBattleUI() {
   g.strokeStyle = "rgba(201,211,219,0.2)"; g.lineWidth = 1; g.strokeRect(laneX + 0.5, top + 0.5, laneW - 1, laneH - 1);
   const warming = B.warm && b < WARM_COUNT + WARM_TAPS + 0.6;
   if (warming) {
-    // warm-up lane: one marker per beat, lit when tapped, and a playhead across them
+    // warm-up lane: one marker per tap to make. No playhead while there is sound: it can't know the
+    // delay being measured, and tapping to it instead of the click would calibrate to the wrong thing.
     const span = WARM_TAPS, x0 = laneX + pad, xw = laneW - pad * 2, y = top + laneH / 2;
     for (let i = 0; i < span; i++) {
-      const k = WARM_COUNT + i, x = x0 + ((i + 0.5) / span) * xw, hit = B.warmTaps.some(t => t.k === k);
+      const k = WARM_COUNT + i, x = x0 + ((i + 0.5) / span) * xw, hit = i < B.warmTaps.length;
       g.beginPath(); g.arc(x, y, Math.min(13, xw / span * 0.38), 0, Math.PI * 2);
       g.fillStyle = hit ? "#6fe0a0" : "rgba(201,211,219,0.12)"; g.fill();
       g.lineWidth = 2; g.strokeStyle = hit ? "#6fe0a0" : (k % 4 === 0 ? "#e9eef2" : "rgba(201,211,219,0.5)"); g.stroke();
     }
-    if (b >= WARM_COUNT - 0.5) {
+    if (b >= WARM_COUNT - 0.5 && (audio.muted || !music.running())) {
       const x = x0 + Math.max(0, Math.min(1, (b - WARM_COUNT + 0.5) / span)) * xw;
       g.fillStyle = "#5ee7ff"; g.fillRect(x - 1.5, top + 2, 3, laneH - 4);
     }
@@ -3231,8 +3315,8 @@ function drawBattleUI() {
   // (small screens: a short version replaces the label line, since below the track is the stage)
   const small = innerHeight < 500 || innerWidth < 600;
   let tip = null;
-  if (warming) tip = small ? "Tap any move with each click · calibrating your groove"
-    : "Listen for the click and tap any move with it. Your robot is calibrating its groove to your speakers or headphones.";
+  if (warming) tip = small ? "Go by ear: tap any move with each click"
+    : "Go by ear: tap any move with each click you hear. Your robot is calibrating its groove to your speakers or headphones.";
   else if (state.levelIdx === 0 && !state.endless && ri < 2 && !B.outcome) {
     if (inCall) tip = small ? "Watch the routine · each arrow is a move" : `Watch: ${B.rival.ch.name} dances a routine. Each arrow is a move. Remember the order.`;
     else if (inCount || inResp) tip = small ? "Your turn · tap each arrow as the line hits it"

@@ -20,9 +20,11 @@ Package `com.opalgames.boltbeat` (debug builds: `com.opalgames.boltbeat.debug`, 
   This calls `window.bbBack()` in `web/js/input.js`.
 - **Leaving the app** pauses the run and silences the music (`window.bbAppHidden()`); the website does
   the same when its tab is hidden.
-- **Dance-off timing per audio output.** `AudioRouteBridge` tells the game whether sound goes to the
-  speaker, wired, USB or Bluetooth headphones (`window.BoltBeatAudio`), and `web/js/timing.js` keeps a
-  separate tap-along calibration for each, so switching to Bluetooth doesn't make every hit "late".
+- **Dance-off timing per audio output.** `AudioRouteBridge` tells the game where sound goes: speaker,
+  wired, USB, Android Auto / cast, or which Bluetooth device (`window.BoltBeatAudio`), and
+  `web/js/timing.js` keeps a separate tap-along calibration for each. When an output connects or drops
+  it calls `window.bbAudioChanged()`; if the sound really moved mid-run, the game pauses, says so and
+  offers to recalibrate.
 - The volume buttons always control the game's (media) volume.
 - Immersive full screen, screen kept on, landscape only (either way up), notch-safe.
 - If the WebView's renderer is killed for memory or crashes, a fresh WebView replaces it instead of the

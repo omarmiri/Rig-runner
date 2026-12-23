@@ -189,7 +189,56 @@ function check(name, ok, detail) { results.push({ name, ok, detail }); console.l
     `start ${flow.start}, +bolt ${flow.afterBolt}, after fall ${flow.afterFall}, then "${flow.card.split("\n")[1] || flow.card}", retry with ${retry.e}`);
   await page.evaluate(() => { localStorage.clear(); __game.showTitle(); });
 
-  // 8. (full) A real-time dance battle with on-beat input is won and the rival falls apart
+  // 8. Tap-along calibration finds the delay, up to what a slow car system adds, at every tempo
+  const cal = await page.evaluate(() => {
+    const bad = [];
+    for (const bpm of [88, 96, 104, 118]) for (const delay of [0, 0.06, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4]) for (const before of [0, 0.2, 0.4]) {
+      const bl = 60 / bpm, taps = [], jitter = [0.09, -0.05, 0.02, -0.015, 0.01, -0.02, 0.015, 0.005, -0.01, 0];
+      // tapped in time with the sound; the game already corrects by a wrong older offset, "before"
+      for (let i = 0; i < 10; i++) timing.tap(taps, (4 + i) * bl + delay - before + jitter[i], bl);
+      const m = timing.measure(taps, bl), got = m.ok ? timing.resolve(before + m.delay, bl) : NaN;
+      if (!(Math.abs(got - delay) < 0.02)) bad.push(`${bpm} bpm, ${delay * 1000} ms after ${before * 1000}: ${m.ok ? Math.round(got * 1000) : m.why}`);
+    }
+    const bl = 60 / 88, rushed = timing.resolve(-0.09, bl), uneven = [];
+    [0, 0.2, -0.2, 0.15, -0.18, 0.2, -0.1, 0.17, -0.2, 0.1].forEach((j, i) => timing.tap(uneven, (4 + i) * bl + j, bl));
+    if (Math.abs(rushed + 0.09) > 1e-6) bad.push("rushed taps read as late");
+    if (timing.measure(uneven, bl).ok) bad.push("uneven taps accepted");
+    return bad;
+  });
+  check("tap-along calibration measures 0-400 ms delays", cal.length === 0, cal.slice(0, 4).join("; "));
+
+  // 9. Android app: the sound moving to another output pauses and offers to recalibrate
+  const route = await page.evaluate(async () => {
+    const G = __game, r = {}, frame = () => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)));
+    const use = (type, name) => { window.BoltBeatAudio = { output: () => JSON.stringify({ type, name }) }; };
+    const card = () => ({ paused: !!G.state.paused, text: document.getElementById("pauseCard").innerText, offer: !document.getElementById("recalBtn").hidden });
+    const toRival = () => { G.pl.x = G.rival.x - 330; G.pl.y = 10 * 48 - G.ch.H; G.pl.vy = 0; };
+    const until = async f => { for (let i = 0; i < 120 && !f(); i++) await frame(); return !!f(); };
+    localStorage.clear(); timing.out = null; timing.recal = false; timing.sessionLevel1 = true;
+    use("speaker", ""); timing.save(0.05);
+    G.state.levelIdx = 1; G.startLevelForTest(); toRival();
+    r.onSpeaker = await until(() => G.battle) && !G.battle.warm;
+    bbAudioChanged(); r.sameOutput = !G.state.paused;
+    use("bluetooth", "My Car"); bbAudioChanged(); r.car = card();
+    document.getElementById("resumeBtn").click(); r.carWarm = !!G.battle && G.battle.warm;
+    timing.save(0.3);
+    use("bluetooth", "Earbuds"); bbAudioChanged(); r.buds = timing.calibrated();
+    use("bluetooth", "My Car"); bbAudioChanged(); r.back = card();
+    document.getElementById("resumeBtn").click(); r.backOffset = timing.offset(); r.backWarm = G.battle.warm;
+    G.battle && bbBack(); r.plain = card();
+    document.getElementById("recalBtn").click(); r.recalWarm = !!G.battle && G.battle.warm;
+    // connected while the app was in the background
+    bbAppHidden(); use("speaker", ""); bbAppShown(); r.shown = card(); r.speakerOffset = timing.offset();
+    delete window.BoltBeatAudio; timing.out = null; timing.note = ""; localStorage.clear(); G.showTitle();
+    return r;
+  });
+  check("a new sound output pauses, says so and gets its own timing",
+    route.onSpeaker && route.sameOutput && route.car.paused && /My Car/.test(route.car.text) && !route.car.offer && route.carWarm && !route.buds &&
+    route.back.offer && /saved timing/.test(route.back.text) && route.backOffset === 0.3 && !route.backWarm &&
+    /^\S*[\s\S]*Paused/i.test(route.plain.text) && route.plain.offer && route.recalWarm && /phone speaker/.test(route.shown.text) && route.speakerOffset === 0.05,
+    JSON.stringify(route).slice(0, 900));
+
+  // 10. (full) A real-time dance battle with on-beat input is won and the rival falls apart
   if (FULL) {
     await page.evaluate(() => { const G = __game; G.showTitle(); G.pick("runner"); G.startGame(); });
     await page.waitForTimeout(300);

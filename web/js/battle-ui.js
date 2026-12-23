@@ -55,15 +55,16 @@ function drawBattleUI() {
   g.strokeStyle = "rgba(201,211,219,0.2)"; g.lineWidth = 1; g.strokeRect(laneX + 0.5, top + 0.5, laneW - 1, laneH - 1);
   const warming = B.warm && b < WARM_COUNT + WARM_TAPS + 0.6;
   if (warming) {
-    // warm-up lane: one marker per beat, lit when tapped, and a playhead across them
+    // warm-up lane: one marker per tap to make. No playhead while there is sound: it can't know the
+    // delay being measured, and tapping to it instead of the click would calibrate to the wrong thing.
     const span = WARM_TAPS, x0 = laneX + pad, xw = laneW - pad * 2, y = top + laneH / 2;
     for (let i = 0; i < span; i++) {
-      const k = WARM_COUNT + i, x = x0 + ((i + 0.5) / span) * xw, hit = B.warmTaps.some(t => t.k === k);
+      const k = WARM_COUNT + i, x = x0 + ((i + 0.5) / span) * xw, hit = i < B.warmTaps.length;
       g.beginPath(); g.arc(x, y, Math.min(13, xw / span * 0.38), 0, Math.PI * 2);
       g.fillStyle = hit ? "#6fe0a0" : "rgba(201,211,219,0.12)"; g.fill();
       g.lineWidth = 2; g.strokeStyle = hit ? "#6fe0a0" : (k % 4 === 0 ? "#e9eef2" : "rgba(201,211,219,0.5)"); g.stroke();
     }
-    if (b >= WARM_COUNT - 0.5) {
+    if (b >= WARM_COUNT - 0.5 && (audio.muted || !music.running())) {
       const x = x0 + Math.max(0, Math.min(1, (b - WARM_COUNT + 0.5) / span)) * xw;
       g.fillStyle = "#5ee7ff"; g.fillRect(x - 1.5, top + 2, 3, laneH - 4);
     }
@@ -121,8 +122,8 @@ function drawBattleUI() {
   // (small screens: a short version replaces the label line, since below the track is the stage)
   const small = innerHeight < 500 || innerWidth < 600;
   let tip = null;
-  if (warming) tip = small ? "Tap any move with each click · calibrating your groove"
-    : "Listen for the click and tap any move with it. Your robot is calibrating its groove to your speakers or headphones.";
+  if (warming) tip = small ? "Go by ear: tap any move with each click"
+    : "Go by ear: tap any move with each click you hear. Your robot is calibrating its groove to your speakers or headphones.";
   else if (state.levelIdx === 0 && !state.endless && ri < 2 && !B.outcome) {
     if (inCall) tip = small ? "Watch the routine · each arrow is a move" : `Watch: ${B.rival.ch.name} dances a routine. Each arrow is a move. Remember the order.`;
     else if (inCount || inResp) tip = small ? "Your turn · tap each arrow as the line hits it"

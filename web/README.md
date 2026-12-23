@@ -95,7 +95,15 @@ saved per-device offset (`js/timing.js`, stored as `rigrunner.timing.<output>`):
 - **Warm-up:** level 1's dance-off (once per session), and the first dance-off on any output that has
   never been calibrated, opens with a 10-beat tap-along over a metronome click. The first 2 taps are
   practice; the median of the rest becomes the saved offset, applied from round 1. Taps that are too few
-  (under 5) or too uneven (median deviation over 60 ms) save nothing, and the warm-up comes back next time.
+  (under 5) or too uneven (median deviation over 60 ms, or under 3 in 4 near the middle) save nothing, and the warm-up comes back next time.
+- **By ear:** the warm-up shows no playhead (unless the sound is off), so taps follow the click, not the
+  screen. All clicks sound alike, so a reading only fixes the delay to within one beat; `resolve()` picks
+  the late one, up to 0.41 s at the fastest tempo and 0.45 s at slower ones.
+- **Change of output:** in the Android app each output, and each Bluetooth device by name, has its own
+  offset. If the sound moves mid-run the game pauses and says so: a new output gets the warm-up, a known one
+  loads its saved timing and offers *Recalibrate*. Browsers don't say which output is playing, so the website
+  has one offset; it makes the same offer when the browser reports a device change, which not every browser does.
+- **Recalibrate** on the pause and *Out-danced* cards runs the warm-up again at any time.
 - **Never early:** sound can only arrive late, so the offset is floored at -30 ms. A player who rushes
   the warm-up stays early instead of teaching the game that early is on time.
 - **Ongoing:** after every dance-off, the median timing of correct-move hits inside the scoring window nudges the offset (60% of

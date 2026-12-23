@@ -71,10 +71,12 @@ function makeRound(spec, opts = {}) {
   return r;
 }
 function startBattle() {
+  timing.checkOutput();
+  if (state.paused) return;      // the sound moved: the pause card says so, and the dance-off starts after it
   const lead = 1.2;
   const B = { rival, pass: PASS, started: false, start: music.nextBar(music.now(), lead), lat: music.lat() + timing.offset(), rounds: [], score: 0, max: 0, outcome: null, done: false, countSched: false };
   let cur = 4;
-  // tap-along warm-up (see timing.js): beats 0-3 count in, 4-11 tap on every beat, 12-15 get ready
+  // tap-along warm-up (see timing.js): 4 beats count in, 10 to tap along to, 4 to get ready
   B.warm = timing.wantsWarmup();
   if (B.warm) { B.warmTaps = []; cur = WARM_COUNT + WARM_TAPS + 4; }
   B.deltas = [];                 // where on-target hits land, to fine-tune the timing afterwards
@@ -118,12 +120,8 @@ function battleInput(move, at) {
   const hx = pl.x + ch.W / 2, hy = pl.y - 20;
   if (move === "act") burst(hx + 20, pl.y + ch.H * 0.35, 10, "#ffffff", 200, 20);
   if (B.warm && !B.warmDone) {
-    // warm-up: any move counts; note how far from the nearest beat it landed
-    const k = Math.round((now - B.start) / bl);
-    if (k >= WARM_COUNT && k < WARM_COUNT + WARM_TAPS && !B.warmTaps.some(t => t.k === k)) {
-      const d = now - (B.start + k * bl);
-      if (Math.abs(d) < bl * 0.45) { B.warmTaps.push({ k, d }); pop(hx, hy, "✓", "#6fe0a0", 20); }
-    }
+    // warm-up: any move counts
+    if (timing.tap(B.warmTaps, now - B.start, bl)) pop(hx, hy, "✓", "#6fe0a0", 20);
     music.move(music.now(), move, 0.3);
     return;
   }
@@ -184,12 +182,15 @@ function updateBattle(dt) {
   }
   if (B.warm && !B.warmDone && b >= WARM_COUNT + WARM_TAPS + 0.6) {
     B.warmDone = true;
-    const res = timing.measure(B.warmTaps);
+    const res = timing.measure(B.warmTaps, bl);
     B.warmOk = res.ok;
     if (res.ok) {
       // applies from round 1 on (saving clamps it: see OFFSET_MIN in timing.js)
-      const before = timing.offset(), after = timing.save(before + res.delay);
-      B.lat += after - before;
+      // The browser's own figure is read again: just after a switch of output it can still be settling,
+      // and only the total (what the taps measured) is known to be right.
+      const lat = music.lat();
+      B.lat = lat + timing.save(timing.resolve(B.lat + res.delay - lat, bl));
+      timing.recal = false;
       if (state.levelIdx === 0) timing.sessionLevel1 = true;
     } else {
       // nothing saved: a device never calibrated gets the warm-up again at its next dance-off
@@ -219,8 +220,9 @@ function updateBattle(dt) {
       if (loseEnergy(ENERGY.battle, pl.x + ch.W / 2, pl.y)) { gameOver(); return; }
       showCard(`<span class="eyebrow neon">Level ${state.levelIdx + 1} · ${levelDef.name}</span><h1>Out-danced</h1>
         <p>${rival.ch.name} kept the dock and shook you to pieces: <b>-${ENERGY.battle} energy</b> (${state.energy} left, and the bolts went back into the level). You hit ${acc}% of the moves; you need ${Math.round(B.pass * 100)}% to win.</p>
-        <div class="actions"><button class="btn" data-act="primary" type="button">Battle again</button>${ads.rewardReady() ? `<button class="btn reward" data-act="reward" type="button">Watch an ad · skip this boss</button>` : ""}${state.endless ? `<button class="btn ghost" data-act="end" type="button">End run</button>` : ""}<button class="btn ghost" data-act="menu" type="button">Menu</button></div>`,
+        <div class="actions"><button class="btn" data-act="primary" type="button">Battle again</button>${ads.rewardReady() ? `<button class="btn reward" data-act="reward" type="button">Watch an ad · skip this boss</button>` : ""}${timing.wantsWarmup() ? "" : `<button class="btn ghost" data-act="recal" type="button">Recalibrate</button>`}${state.endless ? `<button class="btn ghost" data-act="end" type="button">End run</button>` : ""}<button class="btn ghost" data-act="menu" type="button">Menu</button></div>`,
         () => { play(); battle = null; rival.dance = null; for (let i = debris.length - 1; i >= 0; i--) if (debris[i].owner === "player") debris.splice(i, 1); pl.shattered = false; pl.flash = 0.6; startBattle(); });
+      winCard.querySelector("[data-act=recal]")?.addEventListener("click", () => { timing.recalibrate(); cardPrimary(); });
       winCard.querySelector("[data-act=reward]")?.addEventListener("click", () => ads.showRewarded(skipBoss));
     }
   }

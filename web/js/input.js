@@ -224,6 +224,7 @@ function appHidden() {
 }
 function appShown() {
   if (audio.ctx && audio.ctx.state === "suspended" && !audio.muted) audio.ctx.resume().catch(() => {});
+  timing.checkOutput();   // headphones or a car may have connected meanwhile
 }
 window.bbAppHidden = appHidden; window.bbAppShown = appShown;
 document.addEventListener("visibilitychange", () => { if (document.hidden) appHidden(); else appShown(); });
